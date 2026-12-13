@@ -7,6 +7,7 @@ import { esc, fmtDate } from './utils.js';
 import { roleName } from './constants.js';
 import * as cloud from './cloud.js';
 import { loginView } from './views/login.js';
+import { applyPrefs } from './prefs.js';
 
 import { homeView } from './views/home.js';
 import { attendanceView } from './views/attendance.js';
@@ -17,7 +18,10 @@ import { halaqatView, halaqaFormView } from './views/halaqat.js';
 import { teachersView, teacherFormView } from './views/teachers.js';
 import { examsView, examFormView } from './views/exams.js';
 import { settingsView } from './views/settings.js';
-import { moreView, reportsView } from './views/more.js';
+import { moreView } from './views/more.js';
+import { reportsView } from './views/reports.js';
+import { certificateView } from './views/certificate.js';
+import { guideView } from './views/guide.js';
 
 const routes = [
   { path: /^\/?$/, view: homeView, nav: 'home' },
@@ -37,6 +41,8 @@ const routes = [
   { path: /^\/exams\/new$/, view: examFormView, nav: 'more' },
   { path: /^\/exams\/([\w-]+)$/, view: examFormView, nav: 'more' },
   { path: /^\/reports$/, view: reportsView, nav: 'more' },
+  { path: /^\/certificate\/([\w-]+)$/, view: certificateView, nav: 'students' },
+  { path: /^\/guide$/, view: guideView, nav: 'more' },
   { path: /^\/settings$/, view: settingsView, nav: 'more' },
   { path: /^\/more$/, view: moreView, nav: 'more' },
 ];
@@ -288,6 +294,7 @@ async function bootCloud() {
 
 async function boot() {
   setupNav();
+  applyPrefs();
   setupNetStatus();
   try {
     if (isDemo()) await bootDemo();

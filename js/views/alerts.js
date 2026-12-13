@@ -2,6 +2,7 @@
 import { db } from '../db.js';
 import { esc, todayISO, addDays, parseISO, fmtDate } from '../utils.js';
 import { icon } from '../ui.js';
+import { holidayOn } from '../stats.js';
 
 const NO_REC_DAYS = 14;
 const ABSENT_STREAK = 3;
@@ -9,6 +10,7 @@ const ABSENT_STREAK = 3;
 /** يحسب التنبيهات للحلقات والطلاب الظاهرين للمستخدم */
 export async function computeAlerts(halaqat, students) {
   const today = todayISO();
+  const settings = await db.getSettings();
   const ids = new Set(halaqat.map((h) => h.id));
   const [att, recs] = await Promise.all([db.listAttendance({ from: addDays(today, -60) }), db.listRecitations()]);
   const myAtt = att.filter((a) => ids.has(a.halaqaId)); // الأحدث أولًا
@@ -22,6 +24,7 @@ export async function computeAlerts(halaqat, students) {
       const date = addDays(today, -d);
       if (since && date < since) continue;
       if (!(h.days || []).includes(parseISO(date).getDay())) continue;
+      if (holidayOn(settings, date)) continue;
       if (!attKey.has(`${h.id}_${date}`)) missing.push({ h, date });
     }
   }

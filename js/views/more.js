@@ -3,6 +3,7 @@ import { isAdmin, currentUser, isDemo } from '../session.js';
 import { esc } from '../utils.js';
 import { icon, pageHead } from '../ui.js';
 import { roleName } from '../constants.js';
+import { THEMES, FONT_SIZES, getTheme, getFontSize, setTheme, setFontSize } from '../prefs.js';
 
 export async function moreView(el) {
   const admin = isAdmin();
@@ -15,23 +16,26 @@ export async function moreView(el) {
       ${item('#/exams', 'award', 'الاختبارات', 'تسجيل الاختبارات الدورية ونتائجها')}
       ${item('#/halaqat', 'layers', admin ? 'الحلقات' : 'حلقاتي', admin ? 'إضافة الحلقات وتعديلها' : 'الحلقات التي تدرّسها')}
       ${admin ? item('#/teachers', 'users', 'المعلمون', 'إضافة المعلمين وأدوارهم') : ''}
-      ${item('#/reports', 'chart', 'التقارير', 'في المرحلة الرابعة')}
-      ${admin ? item('#/settings', 'settings', 'الإعدادات', 'المدرسة، العلامة، النسخ الاحتياطي، الاستيراد') : ''}
+      ${item('#/reports', 'chart', 'التقارير', 'الحضور والغياب، ترتيب الحلقات، التقرير الشهري للولي')}
+      ${admin ? item('#/settings', 'settings', 'الإعدادات', 'المدرسة، العطل، النسخ الاحتياطي، الاستيراد') : ''}
+      ${item('#/guide', 'book', 'دليل الاستخدام', 'شرح مختصر لكل شاشة')}
     </div>
+    <section class="card">
+      <h3 class="card-title">العرض على هذا الجهاز</h3>
+      <div class="muted small">المظهر</div>
+      <div class="seg-pref" id="themeSeg">${THEMES.map((t) => `<button type="button" data-v="${t.v}" class="${getTheme() === t.v ? 'on' : ''}">${t.n}</button>`).join('')}</div>
+      <div class="muted small" style="margin-top:8px">حجم الخط</div>
+      <div class="seg-pref" id="fsSeg">${FONT_SIZES.map((t) => `<button type="button" data-v="${t.v}" class="${getFontSize() === t.v ? 'on' : ''}">${t.n}</button>`).join('')}</div>
+    </section>
     <p class="muted small center">${isDemo() ? 'وضع التجربة: بيانات وهمية على هذا الجهاز فقط.' : 'البيانات تُزامَن تلقائيًا مع الخادم، وتعمل دون اتصال.'}</p>`;
-}
-
-export async function reportsView(el) {
-  el.innerHTML = `${pageHead('التقارير', { back: '#/more' })}
-    <div class="card">
-      <p>التقارير مبرمجة للمرحلة الرابعة، وتشمل:</p>
-      <ul>
-        <li>تقدّم كل طالب.</li>
-        <li>ترتيب الحلقات حسب الحفظ والحضور.</li>
-        <li>تقرير الغيابات لفترة يحددها المستخدم.</li>
-        <li>تقرير شهري لكل طالب للطباعة أو PDF.</li>
-        <li>إحصائيات عامة للمدير.</li>
-      </ul>
-      <p class="muted small">في الوقت الحالي: بطاقة كل طالب تعرض المحفوظ ونسبة الحضور والسجلات.</p>
-    </div>`;
+  const seg = (id, fn) => {
+    const box = el.querySelector(id);
+    box.onclick = (e) => {
+      const b = e.target.closest('button'); if (!b) return;
+      fn(b.dataset.v);
+      box.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
+    };
+  };
+  seg('#themeSeg', setTheme);
+  seg('#fsSeg', setFontSize);
 }

@@ -6,7 +6,7 @@ import { GRADES, REC_TYPES, gradeName, recTypeName } from '../constants.js';
 import { icon, toast, numOptions, openSheet, confirmBox } from '../ui.js';
 import {
   HIZBS, THUMUNS, memorizedFor, summarize, amountText, inferDesc, nextPos, advance,
-  countRange, shortPos, posLabel, fromIdx, idx,
+  countRange, shortPos, posLabel, fromIdx, idx, thumunOption,
 } from '../quran.js';
 
 /**
@@ -71,11 +71,11 @@ export async function openRecitationForm({ student: s, recs, existing, date = to
     <div class="range">
       <div class="range-col"><span class="lbl">من</span>
         <div class="pos"><select id="fH" aria-label="من الحزب">${numOptions(1, HIZBS, 1, (n) => `الحزب ${n}`)}</select>
-        <select id="fT" aria-label="من الثمن">${numOptions(1, THUMUNS, 1, (n) => `الثمن ${n}`)}</select></div>
+        <select id="fT" aria-label="من الثمن"></select></div>
       </div>
       <div class="range-col"><span class="lbl">إلى</span>
         <div class="pos"><select id="tH" aria-label="إلى الحزب">${numOptions(1, HIZBS, 1, (n) => `الحزب ${n}`)}</select>
-        <select id="tT" aria-label="إلى الثمن">${numOptions(1, THUMUNS, 1, (n) => `الثمن ${n}`)}</select></div>
+        <select id="tT" aria-label="إلى الثمن"></select></div>
       </div>
     </div>
     <div class="quick" id="quick">
@@ -102,7 +102,13 @@ export async function openRecitationForm({ student: s, recs, existing, date = to
     </div>`);
 
   const $ = (sel) => box.querySelector(sel);
+  const tOpts = (sel, h) => {
+    if (sel.dataset.h === String(h)) return;
+    sel.dataset.h = h;
+    sel.innerHTML = numOptions(1, THUMUNS, 1, (n) => thumunOption(h, n));
+  };
   const setPos = () => {
+    tOpts($('#fT'), state.from.hizb); tOpts($('#tT'), state.to.hizb);
     $('#fH').value = state.from.hizb; $('#fT').value = state.from.thumun;
     $('#tH').value = state.to.hizb; $('#tT').value = state.to.thumun;
     $('#amount').textContent = amountText(countRange(state.from, state.to));

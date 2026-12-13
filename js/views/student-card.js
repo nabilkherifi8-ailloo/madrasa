@@ -4,7 +4,8 @@ import { canSeeStudent, currentUser } from '../session.js';
 import { esc, fmtShort, fmtDate, ageFrom, waLink, toIntlPhone, todayISO } from '../utils.js';
 import { gradeName, recTypeName, attName, genderName, statusName, resultName, ATT } from '../constants.js';
 import { icon, toast, pageHead, empty, openSheet, numOptions } from '../ui.js';
-import { memorizedSet, memorizedFor, summarize, amountText, THUMUNS, HIZBS, TOTAL, idx, shortPos, posLabel, hizbLabel, countRange, rangeThumuns } from '../quran.js';
+import { goalStatus, goalStateName, newThumuns, monthRange, thisMonth } from '../stats.js';
+import { memorizedSet, memorizedFor, summarize, amountText, THUMUNS, HIZBS, TOTAL, idx, shortPos, posLabel, hizbLabel, countRange, rangeThumuns, thumunName, thumunRef, needsVerify } from '../quran.js';
 import { openRecitationForm } from './recite-form.js';
 import { absenceMessage, progressMessage, examMessage, hizbList } from './messages.js';
 
@@ -40,6 +41,8 @@ export async function studentCardView(el, { params, query }) {
   const recMem = memorizedSet(recs);
   const sum = summarize(mem);
   const att = attendanceStats(attDocs, s.id);
+  const { from: mFrom, to: mTo } = monthRange(thisMonth());
+  const goal = goalStatus(Number(s.monthlyGoal) || 0, newThumuns(recs, mFrom, mTo).size);
   const age = ageFrom(s.birthDate);
   const tab = query.tab || 'rec';
 
@@ -107,6 +110,10 @@ export async function studentCardView(el, { params, query }) {
         <a class="btn" href="#/recite?s=${s.id}">${icon('book')} تسميع</a>
         <a class="btn secondary" href="#/exams/new?s=${s.id}">${icon('award')} اختبار</a>
       </div>
+      <div class="btn-row">
+        <a class="btn ghost small" href="#/reports?r=monthly&h=${s.halaqaId}&s=${s.id}">${icon('chart')} التقرير الشهري</a>
+        <a class="btn ghost small" href="#/certificate/${s.id}">${icon('award')} شهادة</a>
+      </div>
     </section>
 
     <section class="card">
@@ -117,6 +124,9 @@ export async function studentCardView(el, { params, query }) {
         <div style="width:${sum.percent}%"></div><span>${sum.percent}%</span>
       </div>
       <div class="progress-scale"><span>0</span><span>30 حزبًا</span><span>60 حزبًا</span></div>
+      ${goal ? `<div class="goal-box g-${goal.state}"><b>هدف هذا الشهر: ${amountText(goal.goal)}</b>
+        <span>أنجز ${goal.done ? amountText(goal.done) : 'لا شيء بعد'} — ${goalStateName(goal.state)}</span>
+        <div class="progress thin"><div style="width:${goal.pct}%"></div></div></div>` : ''}
       <h4 class="sub-title">خريطة الأحزاب <small class="muted">(انقر على الحزب لعرض أثمانه)</small></h4>
       <div class="hizb-map" id="hmap">${mapCells}</div>
       <div class="legend"><span><i class="hz full"></i>مكتمل</span><span><i class="hz part" style="--p:50%"></i>جزئي</span><span><i class="hz"></i>لم يُحفظ</span></div>
@@ -184,7 +194,7 @@ export async function studentCardView(el, { params, query }) {
       const isPrior = !last && prior.has(idx(h, t));
       rows.push(`<div class="thumun-row ${ok ? 'ok' : ''}">
         <span>${ok ? icon('check') : '<span class="dot"></span>'}</span>
-        <span class="grow">${esc(posLabel({ hizb: h, thumun: t }))}</span>
+        <span class="grow"><b class="t-no">${t}</b> ${esc(thumunName(h, t) || `الثمن ${t}`)}<small class="muted t-ref">${esc(thumunRef(h, t))}${needsVerify(h, t) ? ' · للمراجعة' : ''}</small></span>
         <small class="muted">${last ? fmtShort(last.date) : isPrior ? 'محفوظ سابق' : ''}</small></div>`);
     }
     openSheet(`<h2>${hizbLabel(h)}</h2><div class="muted small">${sum.counts[h - 1]} من 8 أثمان محفوظة</div><div class="list">${rows.join('')}</div>

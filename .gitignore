@@ -4,3 +4,4 @@ madrasa-backup-*.json
 *.xlsx
 *.xls
 .DS_Store
+node_modules/

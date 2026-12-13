@@ -1,7 +1,9 @@
 // الصفحة الرئيسية: حلقات اليوم حسب يوم الأسبوع
 import { db } from '../db.js';
 import { currentUser, isAdmin, visibleHalaqat, visibleStudents } from '../session.js';
-import { esc, todayISO, fmtDate, dayName, daysText } from '../utils.js';
+import { esc, todayISO, fmtDate, dayName, daysText, addDays } from '../utils.js';
+import { holidayOn } from '../stats.js';
+import { lastBackup } from './settings.js';
 import { periodName, genderGroup } from '../constants.js';
 import { icon, empty } from '../ui.js';
 import { computeAlerts, alertsHtml } from './alerts.js';
@@ -62,13 +64,18 @@ export async function homeView(el) {
   const hName = Object.fromEntries(halaqat.map((h) => [h.id, h.name]));
   const alerts = alertsHtml(await computeAlerts(halaqat, students), hName);
   const settings = await db.getSettings();
+  const hol = holidayOn(settings, today);
+  const lb = lastBackup();
+  const backupDue = isAdmin() && students.length > 0 && (!lb || lb <= addDays(today, -7));
   el.innerHTML = `
     ${settings.demo ? `<div class="demo-note">${icon('layers')} بيانات تجريبية وهمية للتجربة. يمكن مسحها من <a href="#/settings">الإعدادات</a>.</div>` : ''}
     <section class="hello">
       <div class="muted">السلام عليكم، ${esc(u?.name || '')}</div>
       <h1>${esc(fmtDate(today))}</h1>
     </section>
+    ${hol ? `<div class="holiday-note">${icon('clock')} اليوم عطلة: <b>${esc(hol.name)}</b></div>` : ''}
     ${stats}
+    ${backupDue ? `<div class="backup-note">${icon('download')} <span>${lb ? `آخر نسخة احتياطية قبل أكثر من أسبوع (${esc(fmtDate(lb, { day: 'numeric', month: 'long' }))}).` : 'لم تُصدَّر أي نسخة احتياطية من هذا الجهاز بعد.'}</span> <a class="btn small" href="#/settings">نسخ الآن</a></div>` : ''}
     ${alerts}
     <h2 class="section-title">حلقات اليوم <small>(${dayName(wd)})</small></h2>
     ${todays.length ? todays.map((h, i) => card(h, atts[i])).join('') : empty(isAdmin() ? 'لا توجد حلقات اليوم.' : 'ليست لديك حلقات اليوم.')}

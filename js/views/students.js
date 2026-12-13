@@ -63,6 +63,8 @@ export async function studentsView(el, { query }) {
   draw();
 }
 
+const GOALS = [1, 2, 4, 6, 8, 12, 16, 24, 32].map((n) => ({ v: n, n: amountText(n) }));
+
 export async function studentFormView(el, { params, query }) {
   const id = params[0];
   const halaqat = await visibleHalaqat();
@@ -105,7 +107,10 @@ export async function studentFormView(el, { params, query }) {
       </div>
       <label class="field"><span>اسم الولي</span><input name="guardianName" value="${esc(s.guardianName)}"></label>
       <label class="field"><span>هاتف الولي</span><input name="guardianPhone" type="tel" inputmode="tel" dir="ltr" placeholder="0550 12 34 56" value="${esc(s.guardianPhone)}"></label>
-      <label class="field"><span>الحالة</span><select name="status">${options(STATUSES, s.status)}</select></label>
+      <div class="field-row">
+        <label class="field grow"><span>الحالة</span><select name="status">${options(STATUSES, s.status)}</select></label>
+        <label class="field grow"><span>هدف الحفظ الشهري</span><select name="monthlyGoal">${options(GOALS, s.monthlyGoal || '', { empty: 'بدون هدف' })}</select></label>
+      </div>
       <label class="field"><span>ملاحظات</span><textarea name="notes" rows="2">${esc(s.notes)}</textarea></label>
       <div class="form-actions">
         ${id ? '' : `<button class="btn secondary grow" type="submit" data-again="1">${icon('plus')} حفظ وإضافة آخر</button>`}
@@ -120,7 +125,7 @@ export async function studentFormView(el, { params, query }) {
   form.onsubmit = async (e) => {
     e.preventDefault();
     const fd = Object.fromEntries(new FormData(form));
-    const data = { ...s, ...fd, fullName: fd.fullName.trim().replace(/\s+/g, ' ') };
+    const data = { ...s, ...fd, fullName: fd.fullName.trim().replace(/\s+/g, ' '), monthlyGoal: Number(fd.monthlyGoal) || 0 };
     if (!canChangeHalaqa) data.halaqaId = s.halaqaId;
     if (!data.fullName) return toast('اكتب الاسم', 'err');
     if (!data.halaqaId) return toast('اختر الحلقة', 'err');

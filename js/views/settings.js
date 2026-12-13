@@ -1,14 +1,16 @@
 // الإعدادات: المدرسة، العلامة، النسخ الاحتياطي، استيراد الطلاب، البيانات التجريبية
 import { db } from '../db.js';
 import { isAdmin, visibleHalaqat, setUser, isDemo } from '../session.js';
-import { esc, download, todayISO } from '../utils.js';
+import { esc, download, todayISO, fmtShort } from '../utils.js';
 import { icon, toast, pageHead, options, confirmBox, empty } from '../ui.js';
 import { navigate } from '../app.js';
 import { seedDemo } from '../seed.js';
 import { readRows, mapRows, templateCSV, COLUMNS } from '../importer.js';
 import { genderName } from '../constants.js';
 
-export const APP_VERSION = '0.3.0';
+export const APP_VERSION = '0.4.0';
+export const BACKUP_KEY = 'madrasa.lastBackup';
+export const lastBackup = () => localStorage.getItem(BACKUP_KEY) || '';
 
 export async function settingsView(el) {
   if (!isAdmin()) {
@@ -28,7 +30,24 @@ export async function settingsView(el) {
     </form>
 
     <section class="card">
+      <h3 class="card-title">العطل وأيام التوقف</h3>
+      <p class="muted small">أيام العطل لا تظهر فيها تنبيهات «حصة دون حضور»، وتظهر علامة العطلة في الرئيسية وشاشة الحضور.</p>
+      <div class="list" id="holList">${(s.holidays || []).length ? [...s.holidays].sort((a, b) => b.from.localeCompare(a.from)).map((h) => `<div class="list-item static">
+        <span class="li-main"><b>${esc(h.name)}</b><small>${esc(fmtShort(h.from))}${h.to && h.to !== h.from ? ` ← ${esc(fmtShort(h.to))}` : ''}</small></span>
+        <button class="icon-btn" type="button" data-del-hol="${esc(h.id)}" aria-label="حذف">${icon('trash')}</button></div>`).join('') : '<p class="muted small">لا توجد عطل مسجّلة.</p>'}</div>
+      <form class="form" id="holForm">
+        <label class="field"><span>اسم العطلة</span><input name="name" required maxlength="60" placeholder="مثال: عطلة الربيع"></label>
+        <div class="field-row">
+          <label class="field grow"><span>من</span><input type="date" name="from" required></label>
+          <label class="field grow"><span>إلى</span><input type="date" name="to"></label>
+        </div>
+        <button class="btn secondary" type="submit">${icon('plus')} إضافة عطلة</button>
+      </form>
+    </section>
+
+    <section class="card">
       <h3 class="card-title">النسخة الاحتياطية</h3>
+      <p class="muted small">آخر نسخة من هذا الجهاز: <b>${lastBackup() ? esc(fmtShort(lastBackup())) : 'لم تُصدَّر بعد'}</b>. يُستحسن التصدير مرة كل أسبوع.</p>
       <p class="muted small">${isDemo() ? 'في وضع التجربة تُحفظ البيانات على هذا الجهاز فقط.' : 'البيانات محفوظة على خوادم Firebase وعلى الجهاز. التصدير نسخة إضافية للأمان، فاحفظه في مكان خاص (لا في المستودع).'}</p>
       <div class="btn-row wrap">
         <button class="btn" id="exp" type="button">${icon('download')} تصدير (JSON)</button>
@@ -74,8 +93,24 @@ export async function settingsView(el) {
   el.querySelector('#exp').onclick = async () => {
     const dump = await db.exportAll();
     download(`madrasa-backup-${todayISO()}.json`, JSON.stringify(dump), 'application/json');
+    localStorage.setItem(BACKUP_KEY, todayISO());
     toast('تم تصدير النسخة الاحتياطية');
   };
+  el.querySelector('#holForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const fd = Object.fromEntries(new FormData(e.target));
+    const to = fd.to && fd.to >= fd.from ? fd.to : fd.from;
+    const holidays = [...(s.holidays || []), { id: Date.now().toString(36), name: fd.name.trim(), from: fd.from, to }];
+    await db.saveSettings({ ...s, holidays });
+    toast('أُضيفت العطلة ✔');
+    settingsView(el);
+  };
+  el.querySelectorAll('[data-del-hol]').forEach((b) => (b.onclick = async () => {
+    if (!(await confirmBox('حذف هذه العطلة؟'))) return;
+    await db.saveSettings({ ...s, holidays: (s.holidays || []).filter((h) => h.id !== b.dataset.delHol) });
+    settingsView(el);
+  }));
+
   el.querySelector('#resync')?.addEventListener('click', async () => {
     if (!navigator.onLine) return toast('يحتاج اتصالًا بالإنترنت', 'err');
     if (!(await confirmBox('إعادة تحميل كل البيانات من الخادم؟'))) return;

@@ -1,0 +1,14 @@
+{
+  "name": "madrasa-rules-tests",
+  "private": true,
+  "description": "اختبارات قواعد أمان Firestore على المحاكي (تُشغَّل في GitHub Actions فقط، التطبيق نفسه لا يحتاج Node)",
+  "type": "module",
+  "scripts": {
+    "test": "firebase emulators:exec --only firestore --project demo-madrasa --config ../firebase.json \"node --test rules.test.mjs\""
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^4.0.1",
+    "firebase": "^11.0.0",
+    "firebase-tools": "^14.27.0"
+  }
+}

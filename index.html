@@ -13,6 +13,18 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap">
   <link rel="stylesheet" href="css/app.css">
+  <script>
+    // تطبيق المظهر وحجم الخط قبل الرسم لتفادي الوميض
+    (function () {
+      try {
+        var t = localStorage.getItem('madrasa.theme') || 'auto';
+        var d = t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.dataset.theme = d ? 'dark' : 'light';
+        var f = localStorage.getItem('madrasa.fontSize');
+        if (f && f !== 'm') document.documentElement.dataset.fs = f;
+      } catch (e) {}
+    })();
+  </script>
 </head>
 <body>
   <header class="topbar">

@@ -6,6 +6,7 @@ import { ATT, attName, nextAtt, periodName } from '../constants.js';
 import { icon, toast, pageHead, empty, options } from '../ui.js';
 import { navigate } from '../app.js';
 import { absenceMessage } from './messages.js';
+import { holidayOn } from '../stats.js';
 
 export async function attendanceView(el, { query }) {
   const halaqat = await visibleHalaqat();
@@ -35,6 +36,7 @@ export async function attendanceView(el, { query }) {
   }
 
   const settings = await db.getSettings();
+  const hol = holidayOn(settings, date);
   const allStudents = await db.listStudents({ halaqaId: halaqa.id });
   const existing = await db.getAttendance(halaqa.id, date);
   const students = allStudents.filter((s) => s.status === 'active' || (existing && s.id in existing.records));
@@ -90,7 +92,7 @@ export async function attendanceView(el, { query }) {
             <input type="date" id="dSel" value="${date}" max="${todayISO()}">
           </label>
         </div>
-        <div class="muted small">${esc(fmtDate(date))}${isScheduled ? '' : ' — <b class="warn-text">ليس من أيام هذه الحلقة</b>'}</div>
+        <div class="muted small">${esc(fmtDate(date))}${isScheduled ? '' : ' — <b class="warn-text">ليس من أيام هذه الحلقة</b>'}${hol ? ` — <b class="warn-text">عطلة: ${esc(hol.name)}</b>` : ''}</div>
         <div class="att-summary" id="sum">${summary()}</div>
         <div class="state-line">${existing ? `${icon('check')} محفوظ${existing.updatedBy || existing.takenBy ? ` — سجّله ${esc(tName(existing.updatedBy || existing.takenBy))}` : ''} · يمكنك التعديل ثم الحفظ` : 'لم يُحفظ بعد'}</div>
       </div>

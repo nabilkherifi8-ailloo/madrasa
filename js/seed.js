@@ -101,6 +101,7 @@ export async function seedDemo() {
       halaqaId: h.id,
       enrollDate: addDays(today, -int(40, 900)),
       status: R() < 0.94 ? 'active' : 'inactive',
+      monthlyGoal: R() < 0.5 ? pick([4, 8, 8, 16]) : 0,
       notes: '',
     });
   }

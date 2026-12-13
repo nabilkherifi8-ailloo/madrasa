@@ -1,5 +1,5 @@
 // أدوات حساب الحفظ بالأحزاب والأثمان (60 حزبًا × 8 أثمان = 480 ثمنًا)
-import { HIZB_NAMES, THUMUN_NAMES } from './quran-data.js';
+import { HIZB_NAMES, THUMUN_NAMES, THUMUN_REFS, SURAH_NAMES, TO_VERIFY } from './quran-data.js';
 
 export const HIZBS = 60;
 export const THUMUNS = 8;
@@ -16,6 +16,25 @@ export function hizbLabel(h) {
 
 export function thumunName(h, t) {
   return THUMUN_NAMES[h]?.[t - 1] || '';
+}
+
+/** موضع بداية الثمن: «البقرة 26» (العدّ الكوفي كما في مصحف الشاذلي) */
+export function thumunRef(h, t) {
+  const r = THUMUN_REFS[h]?.[t - 1];
+  if (!r) return '';
+  return `${SURAH_NAMES[r[0]]} ${r[1]}${r[4] ? ' (وسط الآية)' : ''}`;
+}
+
+/** صفحة الثمن في مصحف الشاذلي */
+export const thumunPage = (h, t) => THUMUN_REFS[h]?.[t - 1]?.[2] ?? null;
+
+/** هل موضع هذا الثمن مُعلَّم للمراجعة (اختلاف بين المصدرين) */
+export const needsVerify = (h, t) => TO_VERIFY.includes(idx(h, t) + 1);
+
+/** نص خيار الثمن في القوائم: «3 · إن الله لا يستحي» */
+export function thumunOption(h, t) {
+  const n = thumunName(h, t);
+  return n ? `${t} · ${n}` : `الثمن ${t}`;
 }
 
 /** «الحزب 12 – الثمن 3» أو مع الاسم إن وُجد */
