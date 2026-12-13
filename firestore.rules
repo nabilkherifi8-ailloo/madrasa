@@ -21,7 +21,11 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/halaqat/$(hid)).data.teacherId == request.auth.uid;
     }
     function canHalaqa(hid) { return isAdmin() || teaches(hid); }
-    function stamped() { return request.resource.data.updatedAt == request.time; }
+    // كل كتابة تحمل وقت الخادم وهوية كاتبها (سجل التعديلات)
+    function stamped() {
+      return request.resource.data.updatedAt == request.time
+        && request.resource.data.updatedBy == request.auth.uid;
+    }
 
     // أول استعمال: إنشاء حساب المدير مرة واحدة فقط
     match /meta/setup {

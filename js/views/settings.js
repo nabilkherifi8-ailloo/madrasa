@@ -8,7 +8,7 @@ import { seedDemo } from '../seed.js';
 import { readRows, mapRows, templateCSV, COLUMNS } from '../importer.js';
 import { genderName } from '../constants.js';
 
-export const APP_VERSION = '0.2.0';
+export const APP_VERSION = '0.3.0';
 
 export async function settingsView(el) {
   if (!isAdmin()) {

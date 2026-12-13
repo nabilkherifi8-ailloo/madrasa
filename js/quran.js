@@ -80,6 +80,13 @@ export function memorizedSet(recitations) {
   return s;
 }
 
+/** المحفوظ الكلّي = المحفوظ السابق (يصرّح به المعلم) + الحفظ الجديد المسجَّل */
+export function memorizedFor(student, recitations) {
+  const s = memorizedSet(recitations);
+  for (const i of student?.priorThumuns || []) if (i >= 0 && i < TOTAL) s.add(i);
+  return s;
+}
+
 /** عدد الأثمان المحفوظة في كل حزب (مصفوفة من 60 عنصرًا) */
 export function hizbCounts(set) {
   const c = new Array(HIZBS).fill(0);

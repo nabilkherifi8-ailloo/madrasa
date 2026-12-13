@@ -4,6 +4,7 @@ import { currentUser, isAdmin, visibleHalaqat, visibleStudents } from '../sessio
 import { esc, todayISO, fmtDate, dayName, daysText } from '../utils.js';
 import { periodName, genderGroup } from '../constants.js';
 import { icon, empty } from '../ui.js';
+import { computeAlerts, alertsHtml } from './alerts.js';
 
 export async function homeView(el) {
   const u = currentUser();
@@ -58,6 +59,8 @@ export async function homeView(el) {
   }
 
   const others = halaqat.filter((h) => !todays.includes(h));
+  const hName = Object.fromEntries(halaqat.map((h) => [h.id, h.name]));
+  const alerts = alertsHtml(await computeAlerts(halaqat, students), hName);
   const settings = await db.getSettings();
   el.innerHTML = `
     ${settings.demo ? `<div class="demo-note">${icon('layers')} بيانات تجريبية وهمية للتجربة. يمكن مسحها من <a href="#/settings">الإعدادات</a>.</div>` : ''}
@@ -66,6 +69,7 @@ export async function homeView(el) {
       <h1>${esc(fmtDate(today))}</h1>
     </section>
     ${stats}
+    ${alerts}
     <h2 class="section-title">حلقات اليوم <small>(${dayName(wd)})</small></h2>
     ${todays.length ? todays.map((h, i) => card(h, atts[i])).join('') : empty(isAdmin() ? 'لا توجد حلقات اليوم.' : 'ليست لديك حلقات اليوم.')}
     ${

@@ -5,7 +5,7 @@ import { esc, todayISO, normalizeAr, ageFrom } from '../utils.js';
 import { GENDERS, STATUSES, statusName } from '../constants.js';
 import { icon, toast, pageHead, empty, options, confirmBox } from '../ui.js';
 import { navigate } from '../app.js';
-import { memorizedSet, amountText } from '../quran.js';
+import { memorizedFor, amountText } from '../quran.js';
 
 const FKEY = 'madrasa.studentFilter';
 
@@ -14,7 +14,7 @@ export async function studentsView(el, { query }) {
   const hName = Object.fromEntries(halaqat.map((h) => [h.id, h.name]));
   const recBy = new Map();
   recs.forEach((r) => { if (!recBy.has(r.studentId)) recBy.set(r.studentId, []); recBy.get(r.studentId).push(r); });
-  const mem = new Map(students.map((s) => [s.id, memorizedSet(recBy.get(s.id) || []).size]));
+  const mem = new Map(students.map((s) => [s.id, memorizedFor(s, recBy.get(s.id) || []).size]));
 
   const saved = JSON.parse(sessionStorage.getItem(FKEY) || '{}');
   const f = { q: saved.q || '', h: query.h ?? saved.h ?? '', st: saved.st ?? 'active' };

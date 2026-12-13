@@ -45,6 +45,20 @@ export async function attendanceView(el, { query }) {
     if (line) line.innerHTML = '<b class="warn-text">تعديلات غير محفوظة — اضغط «حفظ الحضور»</b>';
   };
   const isScheduled = (halaqa.days || []).includes(parseISO(date).getDay());
+  const teachers = await db.listTeachers();
+  const tName = (id) => teachers.find((t) => t.id === id)?.name || '';
+  const savedAbsent = existing ? students.filter((s) => existing.records?.[s.id] === 'absent') : [];
+  const absentBox = savedAbsent.length
+    ? `<details class="card absent-box" open><summary>${icon('whatsapp')} مراسلة أولياء الغائبين (${savedAbsent.length})</summary>
+        <div class="list">${savedAbsent
+          .map((s) => {
+            const link = waLink(s.guardianPhone, absenceMessage(s, halaqa, date, settings));
+            return `<div class="list-item static"><span class="li-main"><b>${esc(s.fullName)}</b><small>${esc(s.guardianName || '')}</small></span>
+              ${link ? `<a class="btn small wa" href="${esc(link)}" target="_blank" rel="noopener" data-sent="${s.id}">${icon('whatsapp')} إرسال</a>` : '<span class="muted small">لا يوجد رقم</span>'}</div>`;
+          })
+          .join('')}</div>
+        <p class="muted small">يفتح واتساب برسالة جاهزة لكل ولي، ثم ارجع إلى التطبيق للتالي.</p></details>`
+    : '';
 
   const rowHtml = (s) => {
     const st = records[s.id];
@@ -78,8 +92,9 @@ export async function attendanceView(el, { query }) {
         </div>
         <div class="muted small">${esc(fmtDate(date))}${isScheduled ? '' : ' — <b class="warn-text">ليس من أيام هذه الحلقة</b>'}</div>
         <div class="att-summary" id="sum">${summary()}</div>
-        <div class="state-line">${existing ? `${icon('check')} محفوظ سابقًا — يمكنك التعديل ثم الحفظ` : 'لم يُحفظ بعد'}</div>
+        <div class="state-line">${existing ? `${icon('check')} محفوظ${existing.updatedBy || existing.takenBy ? ` — سجّله ${esc(tName(existing.updatedBy || existing.takenBy))}` : ''} · يمكنك التعديل ثم الحفظ` : 'لم يُحفظ بعد'}</div>
       </div>
+      ${absentBox}
       <p class="hint">انقر على اسم الطالب لتبديل الحالة: حاضر ← غائب ← غائب بعذر ← متأخر</p>
       ${students.length ? `<div class="att-list" id="attList">${students.map(rowHtml).join('')}</div>` : empty('لا يوجد طلاب نشطون في هذه الحلقة.', `<a class="btn" href="#/students/new?h=${halaqa.id}">إضافة طالب</a>`)}
       <div class="sticky-actions">
@@ -87,6 +102,10 @@ export async function attendanceView(el, { query }) {
         <button class="btn big grow" id="saveAtt" type="button" ${students.length ? '' : 'disabled'}>${icon('check')} حفظ الحضور (${students.length})</button>
       </div>`;
 
+    el.querySelectorAll('[data-sent]').forEach((a) => a.addEventListener('click', () => {
+      a.classList.add('sent');
+      a.innerHTML = `${icon('check')} أُرسل`;
+    }));
     el.querySelector('#hSel').onchange = (e) => navigate(`#/attendance?h=${e.target.value}&d=${date}`);
     el.querySelector('#dSel').onchange = (e) => e.target.value && navigate(`#/attendance?h=${halaqa.id}&d=${e.target.value}`);
     el.querySelector('#attList')?.addEventListener('click', (e) => {

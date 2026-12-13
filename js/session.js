@@ -17,11 +17,13 @@ export const setAuthUid = (uid) => (authUid = uid);
 export async function loadSession() {
   if (!isDemo()) {
     user = authUid ? (await db.getTeacher(authUid)) || null : null;
+    db.setActor(user?.id);
     return user;
   }
   const teachers = await db.listTeachers();
   const id = localStorage.getItem(KEY);
   user = teachers.find((t) => t.id === id) || teachers.find((t) => t.role === 'admin') || teachers[0] || null;
+  db.setActor(user?.id);
   return user;
 }
 

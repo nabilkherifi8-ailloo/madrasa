@@ -5,7 +5,7 @@ import { esc, todayISO, fmtShort, normalizeAr } from '../utils.js';
 import { RESULTS, resultName } from '../constants.js';
 import { icon, toast, pageHead, empty, options, confirmBox } from '../ui.js';
 import { navigate } from '../app.js';
-import { HIZBS, THUMUNS, memorizedSet, hizbCounts } from '../quran.js';
+import { HIZBS, THUMUNS, memorizedFor, hizbCounts } from '../quran.js';
 import { hizbList } from './messages.js';
 
 export async function examsView(el, { query }) {
@@ -97,7 +97,7 @@ export async function examFormView(el, { params, query }) {
     el.querySelector('#selCount').textContent = selected.size ? `(${selected.size}: ${hizbList([...selected])})` : '';
   };
   const loadMemo = async (sid) => {
-    memo = sid ? hizbCounts(memorizedSet(await db.listRecitations({ studentId: sid }))) : new Array(HIZBS).fill(0);
+    memo = sid ? hizbCounts(memorizedFor(await db.getStudent(sid), await db.listRecitations({ studentId: sid }))) : new Array(HIZBS).fill(0);
     drawMap();
   };
   await loadMemo(exam.studentId);

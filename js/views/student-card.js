@@ -1,10 +1,11 @@
 // بطاقة الطالب: المحفوظ، خريطة الأحزاب، الحضور، السجلات، مراسلة الولي
 import { db } from '../db.js';
-import { canSeeStudent } from '../session.js';
-import { esc, fmtShort, fmtDate, ageFrom, waLink, toIntlPhone } from '../utils.js';
+import { canSeeStudent, currentUser } from '../session.js';
+import { esc, fmtShort, fmtDate, ageFrom, waLink, toIntlPhone, todayISO } from '../utils.js';
 import { gradeName, recTypeName, attName, genderName, statusName, resultName, ATT } from '../constants.js';
-import { icon, toast, pageHead, empty, openSheet, confirmBox } from '../ui.js';
-import { memorizedSet, summarize, amountText, THUMUNS, idx, shortPos, posLabel, hizbLabel, countRange, rangeThumuns } from '../quran.js';
+import { icon, toast, pageHead, empty, openSheet, numOptions } from '../ui.js';
+import { memorizedSet, memorizedFor, summarize, amountText, THUMUNS, HIZBS, TOTAL, idx, shortPos, posLabel, hizbLabel, countRange, rangeThumuns } from '../quran.js';
+import { openRecitationForm } from './recite-form.js';
 import { absenceMessage, progressMessage, examMessage, hizbList } from './messages.js';
 
 /** نسبة الحضور: (حاضر + متأخر) ÷ (كل الحصص − الغياب بعذر) */
@@ -34,7 +35,9 @@ export async function studentCardView(el, { params, query }) {
     db.listAttendance({ studentId: s.id }), db.getSettings(), db.listTeachers(),
   ]);
   const tName = Object.fromEntries(teachers.map((t) => [t.id, t.name]));
-  const mem = memorizedSet(recs);
+  const mem = memorizedFor(s, recs);
+  const prior = new Set(s.priorThumuns || []);
+  const recMem = memorizedSet(recs);
   const sum = summarize(mem);
   const att = attendanceStats(attDocs, s.id);
   const age = ageFrom(s.birthDate);
@@ -59,13 +62,13 @@ export async function studentCardView(el, { params, query }) {
   const recRows = recs.length
     ? recs
         .map(
-          (r) => `<div class="rec-row">
+          (r) => `<div class="rec-row" data-edit-rec="${r.id}" role="button" tabindex="0">
           <div class="rec-main">
             <b>${recTypeName(r.type)}</b> · <span class="pos-tag">${shortPos(r.from)}</span> ← <span class="pos-tag">${shortPos(r.to)}</span> <span class="muted">(${amountText(countRange(r.from, r.to))})</span>
             <div class="muted small">${fmtShort(r.date)}${r.note ? ` · ${esc(r.note)}` : ''}${r.teacherId && tName[r.teacherId] ? ` · ${esc(tName[r.teacherId])}` : ''}</div>
           </div>
           <span class="grade g-${r.grade}">${gradeName(r.grade)}${r.mark != null ? ` · ${r.mark}/${r.maxMark}` : ''}</span>
-          <button class="icon-btn small" data-del-rec="${r.id}" aria-label="حذف">${icon('trash')}</button>
+          <span class="icon-btn small" aria-hidden="true">${icon('edit')}</span>
         </div>`
         )
         .join('')
@@ -109,7 +112,7 @@ export async function studentCardView(el, { params, query }) {
     <section class="card">
       <h3 class="card-title">المحفوظ</h3>
       <div class="big-num">${amountText(sum.thumuns)}</div>
-      <div class="muted small">${sum.thumuns} ثمنًا من 480 · أحزاب مكتملة: ${sum.fullHizbs}</div>
+      <div class="muted small">${sum.thumuns} ثمنًا من 480 · أحزاب مكتملة: ${sum.fullHizbs}${prior.size ? ` · منه محفوظ سابق: ${amountText(prior.size)}` : ''}</div>
       <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="60" aria-valuenow="${(sum.thumuns / 8).toFixed(1)}">
         <div style="width:${sum.percent}%"></div><span>${sum.percent}%</span>
       </div>
@@ -117,6 +120,7 @@ export async function studentCardView(el, { params, query }) {
       <h4 class="sub-title">خريطة الأحزاب <small class="muted">(انقر على الحزب لعرض أثمانه)</small></h4>
       <div class="hizb-map" id="hmap">${mapCells}</div>
       <div class="legend"><span><i class="hz full"></i>مكتمل</span><span><i class="hz part" style="--p:50%"></i>جزئي</span><span><i class="hz"></i>لم يُحفظ</span></div>
+      <button class="btn ghost small prior-btn" id="priorBtn" type="button">${icon('edit')} المحفوظ السابق (قبل التسجيل)${prior.size ? `: ${amountText(prior.size)}` : ''}</button>
     </section>
 
     <section class="card">
@@ -158,6 +162,8 @@ export async function studentCardView(el, { params, query }) {
         <dt>اسم الولي</dt><dd>${esc(s.guardianName || '—')}</dd>
         <dt>الحالة</dt><dd>${statusName(s.status)}</dd>
         <dt>ملاحظات</dt><dd>${esc(s.notes || '—')}</dd>
+        ${s.updatedBy ? `<dt>آخر تعديل</dt><dd>${esc(tName[s.updatedBy] || '—')} · ${esc(fmtShort((s.updatedAt || '').slice(0, 10)))}</dd>` : ''}
+        ${s.priorBy ? `<dt>المحفوظ السابق</dt><dd>صرّح به ${esc(tName[s.priorBy] || '—')} · ${esc(fmtShort(s.priorAt))}</dd>` : ''}
       </dl>
     </section>`;
 
@@ -175,21 +181,91 @@ export async function studentCardView(el, { params, query }) {
     for (let t = 1; t <= THUMUNS; t++) {
       const ok = mem.has(idx(h, t));
       const last = recs.find((r) => r.type === 'hifz' && r.grade !== 'retake' && rangeThumuns(r.from, r.to).includes(idx(h, t)));
+      const isPrior = !last && prior.has(idx(h, t));
       rows.push(`<div class="thumun-row ${ok ? 'ok' : ''}">
         <span>${ok ? icon('check') : '<span class="dot"></span>'}</span>
         <span class="grow">${esc(posLabel({ hizb: h, thumun: t }))}</span>
-        <small class="muted">${last ? fmtShort(last.date) : ''}</small></div>`);
+        <small class="muted">${last ? fmtShort(last.date) : isPrior ? 'محفوظ سابق' : ''}</small></div>`);
     }
     openSheet(`<h2>${hizbLabel(h)}</h2><div class="muted small">${sum.counts[h - 1]} من 8 أثمان محفوظة</div><div class="list">${rows.join('')}</div>
       <div class="sheet-actions"><button class="btn grow" data-close>إغلاق</button></div>`);
   };
 
-  el.querySelectorAll('[data-del-rec]').forEach((b) =>
-    b.addEventListener('click', async () => {
-      if (!(await confirmBox('حذف هذا التسميع؟'))) return;
-      await db.deleteRecitation(b.dataset.delRec);
-      toast('تم الحذف');
-      studentCardView(el, { params, query: { tab: 'rec' } });
+  const reload = () => studentCardView(el, { params, query: { tab: 'rec' } });
+  el.querySelectorAll('[data-edit-rec]').forEach((row) =>
+    row.addEventListener('click', () => {
+      const r = recs.find((x) => x.id === row.dataset.editRec);
+      if (r) openRecitationForm({ student: s, recs, existing: r, onSaved: reload });
     })
   );
+  el.querySelector('#priorBtn').onclick = () => openPriorEditor(s, recMem, reload);
+}
+
+/** المحفوظ السابق: يحدّده المعلم بالنقر على الأحزاب والأثمان */
+function openPriorEditor(s, recMem, onSaved) {
+  const sel = new Set(s.priorThumuns || []);
+  let cur = 0; // الحزب المفتوح للتفصيل
+  const { el: box, close } = openSheet(`
+    <h2>المحفوظ السابق: ${esc(s.fullName)}</h2>
+    <p class="muted small">ما كان الطالب يحفظه قبل التسجيل في المدرسة، بتصريح المعلم. انقر على الحزب لتحديده كاملًا أو لإلغائه، أو افتح أثمانه لتحديد جزء منه.</p>
+    <div class="field-row range-pick">
+      <span>من</span><select id="pA">${numOptions(1, HIZBS, 1)}</select>
+      <span>إلى</span><select id="pB">${numOptions(1, HIZBS, 1)}</select>
+      <button type="button" class="btn small secondary" id="pAdd">إضافة</button>
+      <button type="button" class="btn small ghost" id="pDel">إزالة</button>
+    </div>
+    <div class="hizb-map" id="pmap"></div>
+    <div class="legend"><span><i class="hz full"></i>محفوظ سابق</span><span><i class="hz memo-rec"></i>مسجَّل في التسميع</span></div>
+    <div id="pdetail"></div>
+    <div class="muted small" id="pcount"></div>
+    <div class="sheet-actions">
+      <button type="button" class="btn ghost" data-close>إلغاء</button>
+      <button type="button" class="btn big grow" id="pSave">${icon('check')} حفظ</button>
+    </div>`);
+  const $ = (q) => box.querySelector(q);
+  const cnt = (h) => { let n = 0; for (let t = 1; t <= THUMUNS; t++) if (sel.has(idx(h, t))) n++; return n; };
+  const recCnt = (h) => { let n = 0; for (let t = 1; t <= THUMUNS; t++) if (recMem.has(idx(h, t))) n++; return n; };
+  const setHizb = (h, on) => { for (let t = 1; t <= THUMUNS; t++) on ? sel.add(idx(h, t)) : sel.delete(idx(h, t)); };
+  const draw = () => {
+    $('#pmap').innerHTML = Array.from({ length: HIZBS }, (_, i) => {
+      const h = i + 1, n = cnt(h);
+      return `<button type="button" class="hz ${n === THUMUNS ? 'full' : n ? 'part' : ''} ${recCnt(h) === THUMUNS ? 'memo-rec' : ''} ${cur === h ? 'cur' : ''}" data-h="${h}" style="--p:${(n / THUMUNS) * 100}%">${h}</button>`;
+    }).join('');
+    $('#pdetail').innerHTML = cur
+      ? `<div class="card prior-detail"><b>أثمان الحزب ${cur}</b>
+          <div class="chips">${Array.from({ length: THUMUNS }, (_, k) => `<label class="chip"><input type="checkbox" data-t="${k + 1}" ${sel.has(idx(cur, k + 1)) ? 'checked' : ''}><span>الثمن ${k + 1}</span></label>`).join('')}</div>
+          <button type="button" class="btn ghost small" id="pClose">إغلاق التفصيل</button></div>`
+      : '';
+    $('#pcount').textContent = `المجموع: ${amountText(sel.size)}`;
+  };
+  draw();
+  $('#pmap').addEventListener('click', (e) => {
+    const b = e.target.closest('.hz'); if (!b) return;
+    const h = Number(b.dataset.h);
+    const n = cnt(h);
+    if (cur === h || n === 0 || n === THUMUNS) setHizb(h, n !== THUMUNS);
+    cur = h;
+    draw();
+  });
+  $('#pdetail').addEventListener('change', (e) => {
+    const t = Number(e.target.dataset.t); if (!t) return;
+    e.target.checked ? sel.add(idx(cur, t)) : sel.delete(idx(cur, t));
+    draw();
+  });
+  $('#pdetail').addEventListener('click', (e) => { if (e.target.id === 'pClose') { cur = 0; draw(); } });
+  const range = (on) => {
+    let a = +$('#pA').value, b = +$('#pB').value;
+    if (a > b) [a, b] = [b, a];
+    for (let h = a; h <= b; h++) setHizb(h, on);
+    draw();
+  };
+  $('#pAdd').onclick = () => range(true);
+  $('#pDel').onclick = () => range(false);
+  $('#pSave').onclick = async () => {
+    const priorThumuns = [...sel].filter((i) => i >= 0 && i < TOTAL).sort((a, b) => a - b);
+    await db.saveStudent({ ...s, priorThumuns, priorBy: currentUser()?.id || '', priorAt: todayISO() });
+    close();
+    toast('تم حفظ المحفوظ السابق ✔');
+    onSaved();
+  };
 }

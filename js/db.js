@@ -24,6 +24,7 @@ const DEMO_DB = 'madrasa-db';
 const DB_VERSION = 1;
 let dbName = DEMO_DB;
 let remote = null; // في وضع السحابة: { write(col, obj), writeMany(col, list) }
+let actor = ''; // معرّف المستخدم الحالي: يُسجَّل في createdBy و updatedBy
 
 const SCHEMA = {
   meta: { keyPath: 'key', indexes: [] },
@@ -93,8 +94,9 @@ function stamp(o) {
   const now = new Date().toISOString();
   const copy = { ...o };
   if (!copy.id) copy.id = uid();
-  if (!copy.createdAt) copy.createdAt = now;
+  if (!copy.createdAt) { copy.createdAt = now; if (actor) copy.createdBy = actor; }
   copy.updatedAt = now;
+  if (actor) copy.updatedBy = actor;
   return copy;
 }
 
@@ -134,6 +136,7 @@ export const db = {
     if (!_db) _db = await openDB();
   },
   get isCloud() { return !!remote; },
+  setActor(uid) { actor = uid || ''; },
 
   /** تطبيق تغييرات قادمة من السحابة على النسخة المحلية (دون إعادة إرسالها) */
   async applyRemote(col, docs) {

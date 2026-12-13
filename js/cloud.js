@@ -72,9 +72,9 @@ export async function setupFirstAdmin({ name, email, password, phone, schoolName
   const uid = cred.user.uid;
   const now = new Date().toISOString();
   const b = writeBatch(fs);
-  b.set(doc(fs, 'teachers', uid), { name, phone: phone || '', email: email.trim(), role: 'admin', active: true, createdAt: now, updatedAt: serverTimestamp() });
+  b.set(doc(fs, 'teachers', uid), { name, phone: phone || '', email: email.trim(), role: 'admin', active: true, createdAt: now, createdBy: uid, updatedAt: serverTimestamp(), updatedBy: uid });
   b.set(doc(fs, 'meta', 'setup'), { by: uid, at: serverTimestamp() });
-  b.set(doc(fs, 'meta', 'settings'), { schoolName: schoolName || 'المدرسة القرآنية', maxMark: 20, updatedAt: serverTimestamp() });
+  b.set(doc(fs, 'meta', 'settings'), { schoolName: schoolName || 'المدرسة القرآنية', maxMark: 20, updatedAt: serverTimestamp(), updatedBy: uid });
   await b.commit();
   return uid;
 }
@@ -131,7 +131,7 @@ export const onWriteError = (fn) => writeErrorListeners.add(fn);
 
 function toRemote(o) {
   const { id, _ts, ...rest } = o;
-  return { ...rest, updatedAt: serverTimestamp() };
+  return { ...rest, updatedAt: serverTimestamp(), updatedBy: auth.currentUser?.uid || '' };
 }
 
 export const remote = {
