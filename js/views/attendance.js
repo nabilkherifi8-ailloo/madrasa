@@ -1,0 +1,116 @@
+// الحضور: نقرة على الطالب تبدّل حالته، والحفظ دفعة واحدة
+import { db } from '../db.js';
+import { currentUser, visibleHalaqat } from '../session.js';
+import { esc, todayISO, fmtDate, waLink, parseISO } from '../utils.js';
+import { ATT, attName, nextAtt, periodName } from '../constants.js';
+import { icon, toast, pageHead, empty, options } from '../ui.js';
+import { navigate } from '../app.js';
+import { absenceMessage } from './messages.js';
+
+export async function attendanceView(el, { query }) {
+  const halaqat = await visibleHalaqat();
+  if (!halaqat.length) {
+    el.innerHTML = pageHead('الحضور') + empty('لا توجد حلقات متاحة لك.');
+    return;
+  }
+  const wd = new Date().getDay();
+  const date = query.d || todayISO();
+  let halaqa = halaqat.find((h) => h.id === query.h);
+
+  if (!halaqa) {
+    // اختيار الحلقة: حلقات اليوم أولًا
+    const sorted = [...halaqat].sort((a, b) => Number(b.days?.includes(wd)) - Number(a.days?.includes(wd)));
+    el.innerHTML = `${pageHead('الحضور')}
+      <p class="muted">اختر الحلقة:</p>
+      <div class="list">${sorted
+        .map(
+          (h) => `<a class="list-item" href="#/attendance?h=${h.id}">
+            <span class="li-main"><b>${esc(h.name)}</b><small>${periodName(h.period)}</small></span>
+            ${h.days?.includes(wd) ? '<span class="pill ok">اليوم</span>' : ''}
+            ${icon('back', 'flip')}
+          </a>`
+        )
+        .join('')}</div>`;
+    return;
+  }
+
+  const settings = await db.getSettings();
+  const allStudents = await db.listStudents({ halaqaId: halaqa.id });
+  const existing = await db.getAttendance(halaqa.id, date);
+  const students = allStudents.filter((s) => s.status === 'active' || (existing && s.id in existing.records));
+  const records = {};
+  students.forEach((s) => (records[s.id] = existing?.records?.[s.id] || 'present'));
+  const markDirty = () => {
+    const line = el.querySelector('.state-line');
+    if (line) line.innerHTML = '<b class="warn-text">تعديلات غير محفوظة — اضغط «حفظ الحضور»</b>';
+  };
+  const isScheduled = (halaqa.days || []).includes(parseISO(date).getDay());
+
+  const rowHtml = (s) => {
+    const st = records[s.id];
+    const wa = st === 'absent' && existing?.records?.[s.id] === 'absent' && s.guardianPhone
+      ? `<a class="wa-mini" href="${esc(waLink(s.guardianPhone, absenceMessage(s, halaqa, date, settings)))}" target="_blank" rel="noopener" data-stop aria-label="مراسلة الولي">${icon('whatsapp')}</a>`
+      : '';
+    return `<button class="att-row st-${st}" data-id="${s.id}" type="button">
+      <span class="att-name">${esc(s.fullName)}</span>
+      ${wa}
+      <span class="att-status">${attName(st)}</span>
+    </button>`;
+  };
+
+  const summary = () => {
+    const c = {};
+    ATT.forEach((a) => (c[a.v] = 0));
+    Object.values(records).forEach((v) => c[v]++);
+    return ATT.map((a) => `<span class="sum st-${a.v}">${a.n}: <b>${c[a.v]}</b></span>`).join('');
+  };
+
+  const draw = () => {
+    el.innerHTML = `${pageHead('الحضور', { back: '#/attendance' })}
+      <div class="card att-head">
+        <div class="field-row">
+          <label class="field grow"><span>الحلقة</span>
+            <select id="hSel">${options(halaqat.map((h) => ({ v: h.id, n: h.name })), halaqa.id)}</select>
+          </label>
+          <label class="field"><span>التاريخ</span>
+            <input type="date" id="dSel" value="${date}" max="${todayISO()}">
+          </label>
+        </div>
+        <div class="muted small">${esc(fmtDate(date))}${isScheduled ? '' : ' — <b class="warn-text">ليس من أيام هذه الحلقة</b>'}</div>
+        <div class="att-summary" id="sum">${summary()}</div>
+        <div class="state-line">${existing ? `${icon('check')} محفوظ سابقًا — يمكنك التعديل ثم الحفظ` : 'لم يُحفظ بعد'}</div>
+      </div>
+      <p class="hint">انقر على اسم الطالب لتبديل الحالة: حاضر ← غائب ← غائب بعذر ← متأخر</p>
+      ${students.length ? `<div class="att-list" id="attList">${students.map(rowHtml).join('')}</div>` : empty('لا يوجد طلاب نشطون في هذه الحلقة.', `<a class="btn" href="#/students/new?h=${halaqa.id}">إضافة طالب</a>`)}
+      <div class="sticky-actions">
+        <button class="btn ghost" id="allPresent" type="button">الكل حاضر</button>
+        <button class="btn big grow" id="saveAtt" type="button" ${students.length ? '' : 'disabled'}>${icon('check')} حفظ الحضور (${students.length})</button>
+      </div>`;
+
+    el.querySelector('#hSel').onchange = (e) => navigate(`#/attendance?h=${e.target.value}&d=${date}`);
+    el.querySelector('#dSel').onchange = (e) => e.target.value && navigate(`#/attendance?h=${halaqa.id}&d=${e.target.value}`);
+    el.querySelector('#attList')?.addEventListener('click', (e) => {
+      if (e.target.closest('[data-stop]')) return;
+      const b = e.target.closest('.att-row');
+      if (!b) return;
+      const sid = b.dataset.id;
+      records[sid] = nextAtt(records[sid]);
+      markDirty();
+      const s = students.find((x) => x.id === sid);
+      b.outerHTML = rowHtml(s);
+      el.querySelector('#sum').innerHTML = summary();
+    });
+    el.querySelector('#allPresent').onclick = () => {
+      students.forEach((s) => (records[s.id] = 'present'));
+      markDirty();
+      el.querySelector('#attList').innerHTML = students.map(rowHtml).join('');
+      el.querySelector('#sum').innerHTML = summary();
+    };
+    el.querySelector('#saveAtt').onclick = async () => {
+      await db.saveAttendance({ halaqaId: halaqa.id, date, records: { ...records }, takenBy: currentUser()?.id });
+      toast('تم حفظ الحضور ✔');
+      navigate(`#/attendance?h=${halaqa.id}&d=${date}`, { replace: true });
+    };
+  };
+  draw();
+}

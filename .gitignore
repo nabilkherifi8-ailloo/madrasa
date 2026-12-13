@@ -1,0 +1,6 @@
+# لا تُرفع أي بيانات حقيقية
+madrasa-backup-*.json
+*.csv
+*.xlsx
+*.xls
+.DS_Store
