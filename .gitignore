@@ -5,3 +5,4 @@ madrasa-backup-*.json
 *.xls
 .DS_Store
 node_modules/
+*-debug.log
