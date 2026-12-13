@@ -1,8 +1,11 @@
 // ============================================================
-// طبقة البيانات — المرحلة الأولى: IndexedDB (تخزين محلي في المتصفح)
+// طبقة البيانات
 // ============================================================
-// كل الواجهات تتعامل مع الكائن `db` فقط. في المرحلة الثانية يُستبدل هذا
-// الملف بنسخة تعتمد على Firebase Firestore وتُبقي الدوال نفسها بالتوقيعات نفسها.
+// كل الواجهات تتعامل مع الكائن `db` فقط.
+// - القراءة دائمًا من نسخة محلية في IndexedDB (سريعة وتعمل دون اتصال).
+// - وضع «التجربة»: النسخة المحلية هي كل شيء (بيانات وهمية، دون حساب).
+// - وضع «السحابة»: كل كتابة تُرسل أيضًا إلى Firestore (انظر cloud.js)، والتغييرات
+//   القادمة من الأجهزة الأخرى تصل عبر db.applyRemote. الحذف «ناعم» (deleted: true).
 //
 // المجموعات (Collections) — مصمّمة لتطابق Firestore لاحقًا:
 //   teachers    { id, name, phone, role: 'admin'|'teacher' }
@@ -17,8 +20,10 @@
 //   meta        { key:'settings', value:{ schoolName, maxMark } }
 // ============================================================
 
-const DB_NAME = 'madrasa-db';
+const DEMO_DB = 'madrasa-db';
 const DB_VERSION = 1;
+let dbName = DEMO_DB;
+let remote = null; // في وضع السحابة: { write(col, obj), writeMany(col, list) }
 
 const SCHEMA = {
   meta: { keyPath: 'key', indexes: [] },
@@ -42,7 +47,7 @@ const listeners = new Set();
 // ---------- أدوات IndexedDB منخفضة المستوى ----------
 function openDB() {
   return new Promise((resolve, reject) => {
-    const r = indexedDB.open(DB_NAME, DB_VERSION);
+    const r = indexedDB.open(dbName, DB_VERSION);
     r.onupgradeneeded = () => {
       const d = r.result;
       for (const [name, def] of Object.entries(SCHEMA)) {
@@ -105,11 +110,14 @@ const byDateDesc = (a, b) => (b.date + (b.createdAt || '')).localeCompare(a.date
 async function save(col, obj) {
   const o = stamp(obj);
   await putMany(col, [o]);
+  remote?.write(col, o);
   emit(col);
   return o;
 }
 async function remove(col, id) {
+  const old = await getOne(col, id);
   await delOne(col, id);
+  if (remote && old) remote.write(col, { ...stamp(old), deleted: true });
   emit(col);
 }
 
@@ -117,9 +125,38 @@ async function remove(col, id) {
 export const db = {
   backend: 'indexeddb',
 
-  async init() {
+  /** name: اسم قاعدة IndexedDB المحلية؛ rem: واجهة الكتابة إلى السحابة (أو null) */
+  async init({ name = DEMO_DB, rem = null } = {}) {
+    if (_db && name !== dbName) { _db.close(); _db = null; }
+    dbName = name;
+    remote = rem;
+    this.backend = rem ? 'firestore' : 'indexeddb';
     if (!_db) _db = await openDB();
   },
+  get isCloud() { return !!remote; },
+
+  /** تطبيق تغييرات قادمة من السحابة على النسخة المحلية (دون إعادة إرسالها) */
+  async applyRemote(col, docs) {
+    if (!docs.length) return;
+    if (col === 'meta') {
+      await writeTx(['meta'], (tx) => docs.forEach((d) => {
+        const { id, deleted, ...value } = d;
+        tx.objectStore('meta').put({ key: id, value });
+      }));
+      emit('settings');
+      return;
+    }
+    await writeTx([col], (tx) => {
+      const st = tx.objectStore(col);
+      docs.forEach((d) => (d.deleted ? st.delete(d.id) : st.put(d)));
+    });
+    emit(col);
+  },
+  /** حذف نسخة محلية فقط (عند خروج وثيقة من نطاق المستخدم) */
+  getLocal: (col, id) => getOne(col, id),
+  async dropLocal(col, id) { await delOne(col, id); emit(col); },
+  async getMeta(key) { return (await getOne('meta', key))?.value; },
+  async setMeta(key, value) { await putMany('meta', [{ key, value }]); },
 
   /** الاشتراك في التغييرات (يُستدعى fn باسم المجموعة) */
   subscribe(fn) {
@@ -137,7 +174,9 @@ export const db = {
     return { ...DEFAULT_SETTINGS, ...(r?.value || {}) };
   },
   async saveSettings(s) {
-    await putMany('meta', [{ key: 'settings', value: { ...DEFAULT_SETTINGS, ...s } }]);
+    const value = { ...DEFAULT_SETTINGS, ...s };
+    await putMany('meta', [{ key: 'settings', value }]);
+    remote?.write('meta', { id: 'settings', ...value });
     emit('settings');
   },
 
@@ -163,8 +202,27 @@ export const db = {
   async saveStudents(list) {
     const items = list.map(stamp);
     await putMany('students', items);
+    remote?.writeMany('students', items);
     emit('students');
     return items;
+  },
+  /** نقل طالب إلى حلقة أخرى مع سجلاته (حتى يراها معلم الحلقة الجديدة) */
+  async moveStudent(student, halaqaId) {
+    const recs = (await byIndex('recitations', 'studentId', student.id)).map((r) => stamp({ ...r, halaqaId }));
+    const exams = (await byIndex('exams', 'studentId', student.id)).map((e) => stamp({ ...e, halaqaId }));
+    const s = stamp({ ...student, halaqaId });
+    await writeTx(['students', 'recitations', 'exams'], (tx) => {
+      tx.objectStore('students').put(s);
+      recs.forEach((r) => tx.objectStore('recitations').put(r));
+      exams.forEach((e) => tx.objectStore('exams').put(e));
+    });
+    if (remote) {
+      remote.writeMany('students', [s]);
+      remote.writeMany('recitations', recs);
+      remote.writeMany('exams', exams);
+    }
+    emit('*');
+    return s;
   },
   deleteStudent: (id) => remove('students', id),
 
@@ -223,6 +281,7 @@ export const db = {
     };
   },
   async importAll(dump) {
+    if (remote) throw new Error('استيراد نسخة كاملة غير متاح في وضع السحابة');
     if (!dump || dump.app !== 'madrasa' || !dump.data) throw new Error('ملف غير صالح: ليس نسخة احتياطية من هذا التطبيق');
     await this.clearAll({ silent: true });
     await writeTx([...COLLECTIONS, 'meta'], (tx) => {
@@ -233,6 +292,7 @@ export const db = {
   },
   /** إدخال جماعي سريع (للبيانات التجريبية) */
   async bulkLoad(data, settings) {
+    if (remote) throw new Error('البيانات التجريبية لوضع التجربة فقط');
     await writeTx([...COLLECTIONS, 'meta'], (tx) => {
       for (const c of COLLECTIONS) (data[c] || []).forEach((o) => tx.objectStore(c).put(stamp(o)));
       if (settings) tx.objectStore('meta').put({ key: 'settings', value: { ...DEFAULT_SETTINGS, ...settings } });

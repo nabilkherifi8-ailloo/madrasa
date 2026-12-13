@@ -1,6 +1,6 @@
 // الإعدادات: المدرسة، العلامة، النسخ الاحتياطي، استيراد الطلاب، البيانات التجريبية
 import { db } from '../db.js';
-import { isAdmin, visibleHalaqat, setUser } from '../session.js';
+import { isAdmin, visibleHalaqat, setUser, isDemo } from '../session.js';
 import { esc, download, todayISO } from '../utils.js';
 import { icon, toast, pageHead, options, confirmBox, empty } from '../ui.js';
 import { navigate } from '../app.js';
@@ -8,7 +8,7 @@ import { seedDemo } from '../seed.js';
 import { readRows, mapRows, templateCSV, COLUMNS } from '../importer.js';
 import { genderName } from '../constants.js';
 
-export const APP_VERSION = '0.1.0';
+export const APP_VERSION = '0.2.0';
 
 export async function settingsView(el) {
   if (!isAdmin()) {
@@ -29,10 +29,10 @@ export async function settingsView(el) {
 
     <section class="card">
       <h3 class="card-title">النسخة الاحتياطية</h3>
-      <p class="muted small">في هذه المرحلة تُحفظ البيانات على هذا الجهاز فقط. صدّر نسخة احتياطية بانتظام.</p>
+      <p class="muted small">${isDemo() ? 'في وضع التجربة تُحفظ البيانات على هذا الجهاز فقط.' : 'البيانات محفوظة على خوادم Firebase وعلى الجهاز. التصدير نسخة إضافية للأمان، فاحفظه في مكان خاص (لا في المستودع).'}</p>
       <div class="btn-row wrap">
         <button class="btn" id="exp" type="button">${icon('download')} تصدير (JSON)</button>
-        <label class="btn secondary file-btn">${icon('upload')} استيراد نسخة<input type="file" id="imp" accept=".json,application/json" hidden></label>
+        ${isDemo() ? `<label class="btn secondary file-btn">${icon('upload')} استيراد نسخة<input type="file" id="imp" accept=".json,application/json" hidden></label>` : ''}
       </div>
     </section>
 
@@ -48,15 +48,19 @@ export async function settingsView(el) {
       <div id="preview"></div>
     </section>
 
-    <section class="card">
+    ${isDemo() ? `<section class="card">
       <h3 class="card-title">البيانات التجريبية</h3>
       <p class="muted small">${s.demo ? 'البيانات الحالية تجريبية بأسماء وهمية.' : 'البيانات الحالية ليست تجريبية.'}</p>
       <div class="btn-row wrap">
         <button class="btn ghost" id="reseed" type="button">إعادة تحميل البيانات التجريبية</button>
         <button class="btn danger ghost" id="wipe" type="button">${icon('trash')} مسح كل البيانات والبدء من الصفر</button>
       </div>
-    </section>
-    <p class="muted small center">الإصدار ${APP_VERSION} · التخزين: ${db.backend === 'indexeddb' ? 'محلي على هذا الجهاز (IndexedDB)' : esc(db.backend)}</p>`;
+    </section>` : `<section class="card">
+      <h3 class="card-title">المزامنة</h3>
+      <p class="muted small">التطبيق يزامن تلقائيًا. استعمل هذا الزر فقط إن لاحظت بيانات ناقصة على هذا الجهاز: يعيد تحميل كل البيانات من الخادم.</p>
+      <button class="btn ghost" id="resync" type="button">إعادة المزامنة الكاملة</button>
+    </section>`}
+    <p class="muted small center">الإصدار ${APP_VERSION} · التخزين: ${db.isCloud ? 'Firebase (مع نسخة على الجهاز للعمل دون اتصال)' : 'محلي على هذا الجهاز — وضع التجربة'}</p>`;
 
   el.querySelector('#fs').onsubmit = async (e) => {
     e.preventDefault();
@@ -72,7 +76,13 @@ export async function settingsView(el) {
     download(`madrasa-backup-${todayISO()}.json`, JSON.stringify(dump), 'application/json');
     toast('تم تصدير النسخة الاحتياطية');
   };
-  el.querySelector('#imp').onchange = async (e) => {
+  el.querySelector('#resync')?.addEventListener('click', async () => {
+    if (!navigator.onLine) return toast('يحتاج اتصالًا بالإنترنت', 'err');
+    if (!(await confirmBox('إعادة تحميل كل البيانات من الخادم؟'))) return;
+    await db.clearAll({ silent: true });
+    location.reload();
+  });
+  el.querySelector('#imp')?.addEventListener('change', async (e) => {
     const f = e.target.files[0];
     e.target.value = '';
     if (!f) return;
@@ -86,7 +96,7 @@ export async function settingsView(el) {
     } catch (err) {
       toast(err.message || 'ملف غير صالح', 'err');
     }
-  };
+  });
 
   el.querySelector('#tpl').onclick = () => download('students-template.csv', templateCSV(), 'text/csv;charset=utf-8');
 
@@ -123,6 +133,7 @@ export async function settingsView(el) {
   };
   el.querySelector('#defH').onchange = renderPreview;
 
+  if (!isDemo()) return;
   el.querySelector('#reseed').onclick = async () => {
     if (!(await confirmBox('سيتم حذف كل البيانات الحالية وتحميل بيانات تجريبية جديدة. متابعة؟'))) return;
     await db.clearAll({ silent: true });

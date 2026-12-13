@@ -1,10 +1,12 @@
 // نقطة الدخول: التهيئة، التوجيه (router)، الشريط العلوي والسفلي، Service Worker
 import { db } from './db.js';
 import { seedDemo } from './seed.js';
-import { loadSession, currentUser, setUser } from './session.js';
-import { icon, openSheet, toast, closeSheet } from './ui.js';
-import { esc } from './utils.js';
+import { loadSession, currentUser, setUser, isDemo, setMode, setAuthUid } from './session.js';
+import { icon, openSheet, toast, closeSheet, confirmBox } from './ui.js';
+import { esc, fmtDate } from './utils.js';
 import { roleName } from './constants.js';
+import * as cloud from './cloud.js';
+import { loginView } from './views/login.js';
 
 import { homeView } from './views/home.js';
 import { attendanceView } from './views/attendance.js';
@@ -54,11 +56,14 @@ function parseHash() {
 }
 
 let renderSeq = 0;
+let signedOut = false; // وضع السحابة دون دخول
 async function render() {
   const seq = ++renderSeq;
   closeSheet();
   const { path, query } = parseHash();
   const view = document.getElementById('view');
+  document.body.classList.toggle('auth', signedOut);
+  if (signedOut) return;
   const route = routes.find((r) => r.path.test(path));
   document.querySelectorAll('[data-nav]').forEach((a) => a.classList.toggle('active', a.dataset.nav === route?.nav));
   if (!route) {
@@ -95,7 +100,48 @@ async function refreshHeader() {
     : `${icon('user')}<span>اختيار مستخدم</span>`;
 }
 
-/** تبديل المستخدم للتجربة (المرحلة الأولى فقط) */
+/** قائمة المستخدم: في السحابة (المزامنة، كلمة المرور، الخروج)، وفي التجربة (تبديل المستخدم) */
+async function openUserMenu() {
+  if (isDemo()) return openUserSwitcher();
+  const u = currentUser();
+  const last = await db.getMeta('lastSyncAt');
+  const pend = cloud.pendingCount();
+  const { el, close } = openSheet(`
+    <div class="profile-top"><span class="avatar big ${u?.role === 'admin' ? 'admin' : ''}">${esc((u?.name || '؟').slice(0, 1))}</span>
+      <div><h2>${esc(u?.name || '')}</h2><div class="muted small">${roleName(u?.role)} · <span dir="ltr">${esc(cloud.currentAuthUser()?.email || '')}</span></div></div></div>
+    <div class="card sync-box">
+      <div>${navigator.onLine ? '🟢 متصل بالإنترنت' : '🟠 دون اتصال — يُحفظ كل شيء على الجهاز ويُرفع تلقائيًا لاحقًا'}</div>
+      <div class="muted small">${pend ? `تغييرات بانتظار الرفع: <b>${pend}</b>` : 'لا توجد تغييرات بانتظار الرفع'}</div>
+      <div class="muted small">آخر مزامنة: ${last ? esc(fmtDate(last.slice(0, 10), { day: 'numeric', month: 'long' })) + ' ' + esc(new Date(last).toLocaleTimeString('ar-DZ', { hour: '2-digit', minute: '2-digit' })) : '—'}</div>
+    </div>
+    <form class="form" id="pwf">
+      <h3>تغيير كلمة المرور</h3>
+      <input name="old" type="password" dir="ltr" placeholder="كلمة المرور الحالية" required autocomplete="current-password">
+      <input name="nw" type="password" dir="ltr" placeholder="كلمة المرور الجديدة (6 أحرف على الأقل)" minlength="6" required autocomplete="new-password">
+      <button class="btn secondary" type="submit">تغيير كلمة المرور</button>
+    </form>
+    <div class="sheet-actions">
+      <button class="btn ghost" data-close>إغلاق</button>
+      <button class="btn danger ghost grow" id="logout" style="margin:0">تسجيل الخروج</button>
+    </div>`);
+  el.querySelector('#pwf').onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      await cloud.changePassword(e.target.old.value, e.target.nw.value);
+      toast('تم تغيير كلمة المرور ✔');
+      close();
+    } catch (err) {
+      toast(cloud.authErrorText(err), 'err');
+    }
+  };
+  el.querySelector('#logout').onclick = async () => {
+    if (cloud.pendingCount() > 0 && !(await confirmBox('توجد تغييرات لم تُرفع بعد إلى الخادم. إن خرجت الآن قد تضيع. اتصل بالإنترنت أولًا. هل تريد الخروج رغم ذلك؟'))) return;
+    if (!(await confirmBox('تسجيل الخروج من هذا الجهاز؟'))) return;
+    close();
+    await cloud.signOutUser();
+  };
+}
+
 async function openUserSwitcher() {
   const teachers = await db.listTeachers();
   const u = currentUser();
@@ -112,7 +158,10 @@ async function openUserSwitcher() {
           </button>`
         )
         .join('')}
-    </div>`);
+    </div>
+    <div class="card"><p class="muted small">أنت في وضع التجربة (بيانات وهمية على هذا الجهاز فقط).</p>
+      <button class="btn" id="toCloud">الانتقال إلى حساب المدرسة الحقيقي</button></div>`);
+  el.querySelector('#toCloud').onclick = () => { setMode('cloud'); location.hash = '#/'; location.reload(); };
   el.querySelectorAll('[data-id]').forEach((b) =>
     b.addEventListener('click', async () => {
       setUser(b.dataset.id);
@@ -130,7 +179,7 @@ function setupNav() {
     const [ic, label] = NAV[a.dataset.nav];
     a.innerHTML = `${icon(ic)}<span>${label}</span>`;
   });
-  document.getElementById('userBtn').addEventListener('click', openUserSwitcher);
+  document.getElementById('userBtn').addEventListener('click', openUserMenu);
 }
 
 function setupNetStatus() {
@@ -168,24 +217,87 @@ function setupServiceWorker() {
   });
 }
 
+async function bootDemo() {
+  await db.init({ name: 'madrasa-db' });
+  if (await db.isEmpty()) await seedDemo();
+  await loadSession();
+  await refreshHeader();
+  db.subscribe((col) => {
+    if (col === 'settings' || col === 'teachers' || col === '*') loadSession().then(refreshHeader);
+  });
+  document.body.classList.add('demo');
+  await render();
+}
+
+let sync = null;
+async function bootCloud() {
+  cloud.initFirebase();
+  await db.init({ name: `madrasa-cloud-${cloud.projectId}`, rem: cloud.remote });
+  const view = document.getElementById('view');
+  cloud.onPending((n) => document.getElementById('userBtn').classList.toggle('pending', n > 0));
+  cloud.onWriteError((e) => toast(e?.code === 'permission-denied' ? 'رُفض حفظ تعديل: ليست لديك صلاحية عليه.' : 'تعذّر رفع تعديل إلى الخادم.', 'err'));
+  db.subscribe((col) => {
+    if (col === 'settings' || col === 'teachers' || col === '*') loadSession().then(refreshHeader);
+  });
+
+  cloud.onAuth(async (fbUser) => {
+    sync?.stop();
+    sync = null;
+    if (!fbUser) {
+      setAuthUid(null);
+      await loadSession();
+      signedOut = true;
+      document.body.classList.add('auth');
+      await refreshHeader();
+      await loginView(view);
+      return;
+    }
+    view.innerHTML = '<div class="loading">جارٍ تحميل البيانات…</div>';
+    // جهاز مشترك: لا نُبقي بيانات مستخدم سابق
+    const lastUid = await db.getMeta('authUid');
+    if (lastUid && lastUid !== fbUser.uid) await db.clearAll({ silent: true });
+    await db.setMeta('authUid', fbUser.uid);
+
+    let me = await db.getTeacher(fbUser.uid);
+    for (let i = 0; !me && i < 6; i++) {
+      try { me = await cloud.fetchTeacher(fbUser.uid); } catch { /* قد يكون الحساب قيد الإنشاء */ }
+      if (!me) await new Promise((r) => setTimeout(r, 1000));
+    }
+    if (!me || me.active === false) {
+      await cloud.signOutUser();
+      await loginView(view, { message: !me ? 'هذا الحساب غير مسجّل في المدرسة. اطلب من المدير إضافتك.' : 'هذا الحساب معطَّل. راجع المدير.' });
+      return;
+    }
+    await db.applyRemote('teachers', [me]);
+    setAuthUid(fbUser.uid);
+    signedOut = false;
+    document.body.classList.remove('auth');
+    sync = cloud.startSync(db, { uid: fbUser.uid, role: me.role }, {
+      onError: (e) => {
+        if (e?.code === 'permission-denied') toast('رفض الخادم الوصول إلى بعض البيانات. قد يكون حسابك معطّلًا.', 'err');
+        else if (e?.code === 'failed-precondition') console.warn('index building…', e.message);
+      },
+    });
+    const hasLocal = (await db.listHalaqat()).length > 0;
+    if (!hasLocal) await Promise.race([sync.ready, new Promise((r) => setTimeout(r, 15000))]);
+    await loadSession();
+    await refreshHeader();
+    await render();
+  });
+}
+
 async function boot() {
   setupNav();
   setupNetStatus();
   try {
-    await db.init();
-    if (await db.isEmpty()) await seedDemo();
-    await loadSession();
-    await refreshHeader();
-    db.subscribe((col) => {
-      if (col === 'settings' || col === 'teachers' || col === '*') loadSession().then(refreshHeader);
-    });
+    if (isDemo()) await bootDemo();
+    else await bootCloud();
     if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
   } catch (e) {
     console.error(e);
-    document.getElementById('view').innerHTML = `<div class="empty"><p>تعذّر فتح قاعدة البيانات المحلية: ${esc(e.message)}</p></div>`;
+    document.getElementById('view').innerHTML = `<div class="empty"><p>تعذّر تشغيل التطبيق: ${esc(e.message)}</p></div>`;
     return;
   }
-  await render();
   setupServiceWorker();
 }
 

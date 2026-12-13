@@ -1,6 +1,6 @@
 // Service Worker: يخزّن ملفات التطبيق ليعمل دون اتصال.
 // عند تعديل أي ملف: غيّر رقم VERSION حتى يحصل المستخدمون على النسخة الجديدة.
-const VERSION = 'v0.1.1';
+const VERSION = 'v0.2.0';
 const APP_CACHE = `madrasa-app-${VERSION}`;
 const RUNTIME_CACHE = 'madrasa-runtime';
 
@@ -34,6 +34,12 @@ const APP_FILES = [
   './js/views/settings.js',
   './js/views/more.js',
   './js/views/messages.js',
+  './js/views/login.js',
+  './js/cloud.js',
+  './js/firebase-config.js',
+  './js/vendor/firebase/firebase-app.js',
+  './js/vendor/firebase/firebase-auth.js',
+  './js/vendor/firebase/firebase-firestore.js',
 ];
 
 // مصادر خارجية تُخزَّن عند أول استعمال (الخطوط، مكتبة Excel)

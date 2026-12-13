@@ -1,5 +1,5 @@
 // قائمة «المزيد» وصفحة التقارير (المرحلة الرابعة)
-import { isAdmin, currentUser } from '../session.js';
+import { isAdmin, currentUser, isDemo } from '../session.js';
 import { esc } from '../utils.js';
 import { icon, pageHead } from '../ui.js';
 import { roleName } from '../constants.js';
@@ -18,7 +18,7 @@ export async function moreView(el) {
       ${item('#/reports', 'chart', 'التقارير', 'في المرحلة الرابعة')}
       ${admin ? item('#/settings', 'settings', 'الإعدادات', 'المدرسة، العلامة، النسخ الاحتياطي، الاستيراد') : ''}
     </div>
-    <p class="muted small center">نموذج أولي — المرحلة الأولى. البيانات محفوظة على هذا الجهاز فقط.</p>`;
+    <p class="muted small center">${isDemo() ? 'وضع التجربة: بيانات وهمية على هذا الجهاز فقط.' : 'البيانات تُزامَن تلقائيًا مع الخادم، وتعمل دون اتصال.'}</p>`;
 }
 
 export async function reportsView(el) {

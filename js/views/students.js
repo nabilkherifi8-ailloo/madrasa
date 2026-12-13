@@ -128,7 +128,11 @@ export async function studentFormView(el, { params, query }) {
     if (all.some((x) => x.id !== data.id && normalizeAr(x.fullName) === normalizeAr(data.fullName))) {
       if (!(await confirmBox('يوجد طالب بالاسم نفسه في هذه الحلقة. هل تريد المتابعة؟'))) return;
     }
-    const saved = await db.saveStudent(data);
+    let saved;
+    if (id && data.halaqaId !== s.halaqaId) {
+      if (!(await confirmBox('نقل الطالب إلى حلقة أخرى؟ ستنتقل معه سجلات التسميع والاختبارات.'))) return;
+      saved = await db.moveStudent(data, data.halaqaId);
+    } else saved = await db.saveStudent(data);
     if (!id) sessionStorage.setItem('madrasa.lastStudentForm', JSON.stringify({ halaqaId: data.halaqaId, gender: data.gender, enrollDate: data.enrollDate }));
     if (again) {
       toast(`أُضيف ${saved.fullName} ✔ — أدخل الطالب التالي`);

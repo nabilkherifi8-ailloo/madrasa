@@ -1,12 +1,24 @@
 // المستخدم الحالي والصلاحيات.
-// المرحلة الأولى: لا حسابات — زر لتبديل المستخدم (مدير / معلم) للتجربة.
-// المرحلة الثانية: يُحدَّد المستخدم من Firebase Authentication، وتفرض قواعد الأمان الصلاحيات نفسها.
+// - وضع السحابة (الافتراضي): المستخدم هو صاحب الحساب في Firebase Authentication،
+//   وقواعد الأمان على الخادم تفرض الصلاحيات نفسها المكتوبة هنا.
+// - وضع التجربة: لا حسابات — زر لتبديل المستخدم (مدير / معلم) ببيانات وهمية.
 import { db } from './db.js';
 
 const KEY = 'madrasa.userId';
+const MODE_KEY = 'madrasa.mode';
 let user = null;
+let authUid = null;
+
+export const getMode = () => (localStorage.getItem(MODE_KEY) === 'demo' ? 'demo' : 'cloud');
+export const isDemo = () => getMode() === 'demo';
+export const setMode = (m) => localStorage.setItem(MODE_KEY, m);
+export const setAuthUid = (uid) => (authUid = uid);
 
 export async function loadSession() {
+  if (!isDemo()) {
+    user = authUid ? (await db.getTeacher(authUid)) || null : null;
+    return user;
+  }
   const teachers = await db.listTeachers();
   const id = localStorage.getItem(KEY);
   user = teachers.find((t) => t.id === id) || teachers.find((t) => t.role === 'admin') || teachers[0] || null;

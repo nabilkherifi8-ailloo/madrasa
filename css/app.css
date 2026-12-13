@@ -183,7 +183,8 @@ input[type='date'] { min-width: 150px; }
 .filters .field-row select { flex: 1 1 140px; }
 .filters select { margin-top: 0; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.chip input { position: absolute; opacity: 0; pointer-events: none; }
+.chip { position: relative; }
+.chip input { position: absolute; inset: 0; width: 1px; height: 1px; min-height: 0; opacity: 0; pointer-events: none; }
 .chip span { display: inline-block; padding: 8px 14px; border-radius: 99px; border: 1.5px solid var(--line); background: #fff; cursor: pointer; font-weight: 600; min-height: 44px; line-height: 1.6; }
 .chip input:checked + span { background: var(--brand); color: #fff; border-color: var(--brand); }
 .chip input:focus-visible + span { box-shadow: 0 0 0 3px var(--brand-soft); }
@@ -362,3 +363,12 @@ th { color: var(--muted); }
 
 fieldset { min-inline-size: 0; }
 .pos-tag { unicode-bidi: isolate; white-space: nowrap; }
+
+/* ---- الدخول والمزامنة ---- */
+body.auth .bottomnav, body.auth #userBtn { display: none; }
+body.auth { padding-bottom: 20px; }
+.auth-wrap { max-width: 440px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+.auth-logo { text-align: center; margin-top: 8px; }
+.auth-logo img { border-radius: 18px; box-shadow: var(--shadow); }
+.user-chip.pending::after { content: ''; width: 9px; height: 9px; border-radius: 50%; background: #f4b740; flex: none; }
+.sync-box { background: var(--bg); box-shadow: none; margin: 12px 0; }

@@ -1,0 +1,1 @@
+Firebase JS SDK 13.5.0 (npm: firebase@13.5.0) — Apache-2.0. Import paths rewritten to local files.

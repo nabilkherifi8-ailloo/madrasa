@@ -1,0 +1,87 @@
+rules_version = '2';
+// قواعد الأمان — تفرض الصلاحيات على الخادم نفسه:
+// - المدير: يقرأ ويكتب كل شيء، ويدير المعلمين والحلقات.
+// - المعلم: يقرأ ويكتب بيانات حلقاته فقط (الطلاب، الحضور، التسميع، الاختبارات)،
+//   ويضيف طلابًا إلى حلقاته، ولا يغيّر حلقة طالب.
+// - الحساب المعطَّل (active == false) لا يصل إلى شيء.
+// - لا يُحذف شيء نهائيًا من التطبيق: الحذف «ناعم» (deleted: true).
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function meDoc() { return get(/databases/$(database)/documents/teachers/$(request.auth.uid)); }
+    function isActive() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/teachers/$(request.auth.uid))
+        && meDoc().data.get('active', true) != false;
+    }
+    function isAdmin() { return isActive() && meDoc().data.role == 'admin'; }
+    function teaches(hid) {
+      return isActive()
+        && exists(/databases/$(database)/documents/halaqat/$(hid))
+        && get(/databases/$(database)/documents/halaqat/$(hid)).data.teacherId == request.auth.uid;
+    }
+    function canHalaqa(hid) { return isAdmin() || teaches(hid); }
+    function stamped() { return request.resource.data.updatedAt == request.time; }
+
+    // أول استعمال: إنشاء حساب المدير مرة واحدة فقط
+    match /meta/setup {
+      allow get: if true;
+      allow create: if signedIn()
+        && !exists(/databases/$(database)/documents/meta/setup)
+        && getAfter(/databases/$(database)/documents/teachers/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    match /meta/settings {
+      allow read: if isActive();
+      allow create: if isAdmin() || (signedIn() && !exists(/databases/$(database)/documents/meta/setup)
+                                     && existsAfter(/databases/$(database)/documents/meta/setup));
+      allow update: if isAdmin() && stamped();
+    }
+
+    match /teachers/{uid} {
+      allow read: if isActive();
+      allow create: if (isAdmin() && stamped())
+        || (signedIn() && uid == request.auth.uid
+            && !exists(/databases/$(database)/documents/meta/setup)
+            && existsAfter(/databases/$(database)/documents/meta/setup)
+            && request.resource.data.role == 'admin');
+      allow update: if isAdmin() && stamped();
+    }
+
+    match /halaqat/{id} {
+      allow read: if isAdmin() || (isActive() && resource.data.teacherId == request.auth.uid);
+      allow create, update: if isAdmin() && stamped();
+    }
+
+    match /students/{id} {
+      allow read: if canHalaqa(resource.data.halaqaId);
+      allow create: if canHalaqa(request.resource.data.halaqaId) && stamped();
+      allow update: if stamped() && (isAdmin()
+        || (teaches(resource.data.halaqaId)
+            && request.resource.data.halaqaId == resource.data.halaqaId
+            && request.resource.data.get('deleted', false) == false));
+    }
+
+    match /attendance/{id} {
+      allow read: if canHalaqa(resource.data.halaqaId);
+      allow create: if canHalaqa(request.resource.data.halaqaId) && stamped()
+        && id == request.resource.data.halaqaId + '_' + request.resource.data.date;
+      allow update: if canHalaqa(resource.data.halaqaId) && stamped()
+        && request.resource.data.halaqaId == resource.data.halaqaId;
+    }
+
+    match /recitations/{id} {
+      allow read: if canHalaqa(resource.data.halaqaId);
+      allow create: if canHalaqa(request.resource.data.halaqaId) && stamped();
+      allow update: if stamped() && (isAdmin()
+        || (teaches(resource.data.halaqaId) && request.resource.data.halaqaId == resource.data.halaqaId));
+    }
+
+    match /exams/{id} {
+      allow read: if canHalaqa(resource.data.halaqaId);
+      allow create: if canHalaqa(request.resource.data.halaqaId) && stamped();
+      allow update: if stamped() && (isAdmin()
+        || (teaches(resource.data.halaqaId) && request.resource.data.halaqaId == resource.data.halaqaId));
+    }
+  }
+}
