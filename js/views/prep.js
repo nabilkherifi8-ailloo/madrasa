@@ -32,7 +32,7 @@ export async function prepView(el, { query: q = {} }) {
     <button type="button" class="icon-btn" data-del="${n.id}" aria-label="حذف">${icon('trash')}</button></div>`;
 
   el.innerHTML = `${pageHead('دفتر التحضير', { back: '#/more' })}
-    <form class="card form" id="pf">
+    <form data-guard class="card form" id="pf">
       <label class="field"><span>الحلقة</span><select name="h" id="hs">${options(halaqat.map((x) => ({ v: x.id, n: x.name })), h.id)}</select></label>
       <label class="field"><span>تاريخ الحصة</span><input type="date" name="date" required value="${nextSession(h)}"></label>
       <label class="field"><span>ما سأنجزه في الحصة</span><textarea name="text" rows="3" required maxlength="1000" placeholder="مثال: تسميع حزب 5 لأحمد وعلي — اختبار مراد — مراجعة جماعية لسورة الملك"></textarea></label>

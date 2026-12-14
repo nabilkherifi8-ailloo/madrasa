@@ -20,6 +20,8 @@ export async function moreView(el) {
       <span class="grow"><b>${esc(u?.name || '')}</b><small class="muted">${roleName(u?.role)}${isDemo() ? ' · وضع التجربة' : ''}</small></span>
     </section>
     ${group('العمل اليومي', [
+      admin ? tile('#/live', 'play', 'وضع الحلقة', 'الحضور والتسميع في شاشة واحدة', 't-ok') : tile('#/attendance', 'check', 'الحضور', 'شاشة الحضور الكاملة', 't-ok'),
+      admin && tile('#/recite', 'book', 'التسميع', 'تسجيل تسميع الطلاب'),
       tile('#/exams', 'award', 'الاختبارات', 'النتائج والمواعيد والمؤهَّلون', 't-gold'),
       tile('#/prep', 'clipboard', 'دفتر التحضير', 'خطة الحصص القادمة'),
       tile('#/broadcast', 'whatsapp', 'رسالة جماعية', 'واتساب لأولياء حلقة', 't-ok'),

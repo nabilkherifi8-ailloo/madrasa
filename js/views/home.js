@@ -10,6 +10,7 @@ import { computeAlerts, alertsHtml } from './alerts.js';
 import { activeAnnouncements, todaysTeacherAbsences } from './org.js';
 import { prepFor } from './prep.js';
 import { timeState } from './live.js';
+import { getRecent } from '../memory.js';
 
 const READ_KEY = 'madrasa.readAnn';
 
@@ -107,6 +108,9 @@ export async function homeView(el) {
         <a class="btn small" href="#/live?h=${x.h.id}">${icon('play')} ابدأ</a></div>`).join('')}
       ${late.length > 3 ? `<p class="muted small">و${late.length - 3} ${late.length - 3 === 1 ? 'حلقة أخرى' : 'حلقات أخرى'} — انظر بطاقات الحلقات أدناه.</p>` : ''}
     </section>` : '';
+  const recent = getRecent(u?.id);
+  const recentHtml = recent.length ? `<section class="recent"><h3>${icon('clock')} آخر ما فتحت</h3><div class="recent-row">${recent
+    .map((r) => `<a class="recent-chip" href="${esc(r.hash)}">${icon(r.icon || 'user')}<span>${esc(r.title)}</span></a>`).join('')}</div></section>` : '';
   const backupDue = isAdmin() && students.length > 0 && (!lb || lb <= addDays(today, -7));
   el.innerHTML = `
     ${settings.demo ? `<div class="demo-note">${icon('info')} <span>بيانات تجريبية وهمية — <a href="#/settings">مسحها من الإعدادات</a></span></div>` : ''}
@@ -120,6 +124,7 @@ export async function homeView(el) {
       ${stats}
     </section>
     ${remindHtml}
+    ${recentHtml}
     ${annHtml}
     ${tabsHtml}
     ${backupDue ? `<div class="backup-note">${icon('download')} <span>${lb ? `آخر نسخة احتياطية قبل أكثر من أسبوع (${esc(fmtDate(lb, { day: 'numeric', month: 'long' }))}).` : 'لم تُصدَّر أي نسخة احتياطية من هذا الجهاز بعد.'}</span> <a class="btn small" href="#/settings">نسخ الآن</a></div>` : ''}

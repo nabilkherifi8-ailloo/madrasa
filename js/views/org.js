@@ -179,7 +179,7 @@ export async function orgFormView(el, { params }) {
   if (id && !x) { el.innerHTML = pageHead(K.one, { back: `#/org/${kind}` }) + empty('غير موجود (ربما حُذف).'); return; }
   const o = x || { kind };
   el.innerHTML = `${pageHead(id ? `تعديل ${K.one}` : `${K.one} جديد`, { back: `#/org/${kind}` })}
-    <form class="card form no-print" id="f">
+    <form data-guard class="card form no-print" id="f">
       ${K.fields.map((f) => fieldHtml(f, x ? o[f.k] : undefined, c)).join('')}
       <div class="form-actions"><button class="btn grow" type="submit">${icon('check')} حفظ</button></div>
       ${id ? `<button class="btn danger ghost" type="button" id="del">${icon('trash')} حذف</button>` : ''}

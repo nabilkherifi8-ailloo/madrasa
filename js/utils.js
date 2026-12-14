@@ -34,7 +34,7 @@ export const daysText = (days = []) =>
 export function fmtDate(iso, opts = { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) {
   if (!iso) return '—';
   try {
-    return parseISO(iso).toLocaleDateString('ar-DZ', opts);
+    return parseISO(iso).toLocaleDateString('ar-DZ-u-nu-latn', opts);
   } catch {
     return iso;
   }

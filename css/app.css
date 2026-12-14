@@ -906,3 +906,37 @@ body.auth { padding-top: calc(12px + env(safe-area-inset-top)); }
 .live-head .hero-chip { white-space: nowrap; flex: none; }
 bdi[dir="ltr"] { white-space: nowrap; }
 .lh-next, html[data-theme="dark"] .lh-next { color: #0a4a3e; }
+
+/* =========================================================
+   الإصدار 0.8: نظام الاستعمال
+   ========================================================= */
+/* نافذة الحوار */
+.dlg-wrap { position: fixed; inset: 0; z-index: 60; background: rgb(10 20 17 / 45%); display: grid; place-items: center; padding: 20px; animation: fadeIn .15s ease-out; }
+.dlg { width: min(380px, 100%); background: var(--card); border-radius: 22px; padding: 20px 18px 16px; box-shadow: var(--shadow-lg); text-align: center; animation: popIn .18s ease-out; }
+.dlg-ic { width: 52px; height: 52px; margin: 0 auto 8px; border-radius: 16px; display: grid; place-items: center; background: var(--brand-soft); color: var(--brand); }
+.dlg-ic.bad { background: var(--bad-soft); color: var(--bad); }
+.dlg h3 { margin: 0 0 4px; }
+.dlg p { margin: 0 0 14px; line-height: 1.7; }
+.dlg-in { width: 100%; margin-bottom: 14px; }
+.dlg-act { display: flex; gap: 8px; }
+.dlg-act .btn { flex: 1; margin: 0; }
+@keyframes fadeIn { from { opacity: 0; } }
+@keyframes popIn { from { opacity: 0; transform: scale(.94); } }
+@media (prefers-reduced-motion: reduce) { .dlg-wrap, .dlg { animation: none; } }
+
+/* السحب للتحديث */
+.ptr { position: fixed; top: calc(var(--top-h) + env(safe-area-inset-top) + 6px); left: 50%; z-index: 19; transform: translate(-50%, 0);
+  display: flex; align-items: center; gap: 6px; background: var(--card); color: var(--brand); border-radius: 99px; padding: 6px 12px;
+  box-shadow: var(--shadow-lg); font-size: .8rem; font-weight: 700; opacity: 0; pointer-events: none; transition: opacity .15s; }
+.ptr.show { opacity: 1; }
+.ptr.arm { background: var(--brand); color: #fff; }
+.ptr .ic { width: 18px; height: 18px; }
+
+/* آخر ما فتحت */
+.recent { margin: 4px 0 14px; }
+.recent h3 { font-size: .85rem; color: var(--muted); margin: 0 0 6px; display: flex; align-items: center; gap: 6px; }
+.recent h3 .ic { width: 15px; height: 15px; }
+.recent-row { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
+.recent-chip { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 99px; background: var(--card); border: 1px solid var(--line); color: var(--text); text-decoration: none; font-size: .85rem; font-weight: 600; box-shadow: var(--shadow); }
+.recent-chip .ic { width: 16px; height: 16px; color: var(--brand); }
+.help-btn { color: var(--muted); }

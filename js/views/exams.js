@@ -104,7 +104,7 @@ export async function examFormView(el, { params, query }) {
     .join('');
 
   el.innerHTML = `${pageHead(id ? 'تعديل اختبار' : 'اختبار جديد', { back: query.s ? `#/students/${query.s}?tab=exam` : '#/exams' })}
-    <form class="card form" id="f">
+    <form data-guard class="card form" id="f">
       <label class="field"><span>الطالب *</span><select name="studentId" required id="stu"><option value="">— اختر الطالب —</option>${groups}</select></label>
       <label class="field"><span>التاريخ</span><input type="date" name="date" value="${esc(exam.date)}" max="${todayISO()}"></label>
       <fieldset class="field"><legend>الأحزاب المختبَر فيها * <small class="muted" id="selCount"></small></legend>

@@ -2,7 +2,7 @@
 import { db } from '../db.js';
 import { isAdmin, visibleHalaqat, setUser, isDemo } from '../session.js';
 import { esc, download, todayISO, fmtShort } from '../utils.js';
-import { icon, toast, pageHead, options, confirmBox, empty } from '../ui.js';
+import { icon, toast, pageHead, options, confirmBox, promptBox, empty } from '../ui.js';
 import { navigate } from '../app.js';
 import { seedDemo } from '../seed.js';
 import { readRows, mapRows, templateCSV, COLUMNS } from '../importer.js';
@@ -21,7 +21,7 @@ export async function settingsView(el) {
   const halaqat = await visibleHalaqat();
 
   el.innerHTML = `${pageHead('الإعدادات', { back: '#/more' })}
-    <form class="card form" id="fs">
+    <form data-guard class="card form" id="fs">
       <h3 class="card-title">المدرسة</h3>
       <label class="field"><span>اسم المدرسة</span><input name="schoolName" required value="${esc(s.schoolName)}"></label>
       <label class="field"><span>الحد الأقصى للعلامة</span><input name="maxMark" type="number" min="1" max="1000" step="1" required value="${esc(s.maxMark)}" inputmode="numeric">
@@ -192,7 +192,7 @@ export async function settingsView(el) {
   };
   el.querySelector('#wipe').onclick = async () => {
     if (!(await confirmBox('سيتم حذف كل البيانات نهائيًا من هذا الجهاز (المعلمين والحلقات والطلاب والسجلات). هل صدّرت نسخة احتياطية؟ متابعة؟'))) return;
-    const name = window.prompt('اسم المدير (أول مستخدم):', 'المدير');
+    const name = await promptBox('اسم المدير (أول مستخدم):', { value: 'المدير' });
     if (name === null) return;
     await db.clearAll({ silent: true });
     const admin = await db.saveTeacher({ name: name.trim() || 'المدير', phone: '', role: 'admin' });

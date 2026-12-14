@@ -5,6 +5,7 @@ import { esc, todayISO, normalizeAr } from '../utils.js';
 import { periodName } from '../constants.js';
 import { icon, pageHead, empty, options, toast } from '../ui.js';
 import { navigate } from '../app.js';
+import { getLastHalaqa, setLastHalaqa } from '../memory.js';
 import { memorizedFor, amountText, inferDesc } from '../quran.js';
 import { openRecitationForm } from './recite-form.js';
 
@@ -24,6 +25,11 @@ export async function reciteView(el, { query }) {
     if (!(await canSeeStudent(directStudent))) directStudent = null;
   }
   let halaqa = halaqat.find((h) => h.id === (query.h || directStudent?.halaqaId));
+  if (!halaqa && !query.pick) {
+    const last = halaqat.find((h) => h.id === getLastHalaqa()) || (halaqat.length === 1 ? halaqat[0] : null);
+    if (last) { navigate(`#/recite?h=${last.id}${query.d ? `&d=${query.d}` : ''}`, { replace: true }); return; }
+  }
+  if (halaqa && !directStudent) setLastHalaqa(halaqa.id);
 
   if (!halaqa) {
     const sorted = [...halaqat].sort((a, b) => Number(b.days?.includes(wd)) - Number(a.days?.includes(wd)));
@@ -82,7 +88,7 @@ export async function reciteView(el, { query }) {
     el.querySelector('#doneCount').textContent = `سمّع اليوم: ${n} من ${students.length}`;
   };
 
-  el.innerHTML = `${pageHead('التسميع')}
+  el.innerHTML = `${pageHead('التسميع', { back: '#/recite?pick=1' })}
     <div class="card">
       <div class="field-row">
         <label class="field grow"><span>الحلقة</span>

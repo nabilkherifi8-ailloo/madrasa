@@ -2,10 +2,17 @@
 import { isAdmin } from '../session.js';
 import { icon, pageHead } from '../ui.js';
 
-const S = (ic, title, body, open = false) => `<details class="card guide" ${open ? 'open' : ''}>
+const KEYS = {
+  'الرئيسية': 'home', 'تسجيل الحضور': 'attendance', 'وضع الحلقة': 'live', 'التسميع': 'recite', 'دفتر التحضير والمراجعة': 'prep',
+  'رسالة جماعية للأولياء': 'broadcast', 'الطلاب وبطاقة الطالب': 'students', 'التقارير': 'reports', 'الوثائق والبطاقات والأرشيف': 'docs',
+  'الاختبارات': 'exams', 'للمدير': 'admin', 'نصائح': 'tips', 'نماذج الطباعة': 'print', 'صفحة المعلم وجدول اليوم': 'teacher',
+};
+let openKey = 'home';
+const S = (ic, title, body) => `<details class="card guide" id="g-${KEYS[title] || ''}" ${KEYS[title] === openKey ? 'open' : ''}>
   <summary><span class="avatar soft">${icon(ic)}</span><b>${title}</b></summary><div class="guide-body">${body}</div></details>`;
 
-export async function guideView(el) {
+export async function guideView(el, { query = {} } = {}) {
+  openKey = query.s || 'home';
   const admin = isAdmin();
   el.innerHTML = `${pageHead('دليل الاستخدام', { back: '#/more' })}
     <p class="muted small">شرح مختصر لكل شاشة. التطبيق يعمل دون إنترنت: كل ما تسجّله يُحفظ على الهاتف ويُرفع تلقائيًا عند عودة الاتصال (مؤشر المزامنة أعلى الشاشة: سحابة مع وقت آخر مزامنة = كل شيء محفوظ على الخادم، أصفر مع رقم = تعديلات تُرفع الآن، برتقالي = دون اتصال. انقر عليه للتفاصيل).</p>
@@ -15,7 +22,7 @@ export async function guideView(el) {
       <li><b>التنبيهات</b>: حصة مضت دون تسجيل حضور، طالب غاب 3 حصص متتالية، طالب حضر ولم يسمّع منذ أسبوعين، طالب في خطر الانقطاع، منقطع لم يُتواصل مع وليّه. انقر على التنبيه للانتقال إليه.</li>
       <li><b>الإعلانات</b> الداخلية تظهر في الأعلى (✕ لإخفائها على هذا الجهاز)، و<b>دفتر التحضير</b> يظهر تحت الحلقة المعنية.</li>
       <li>إن كنت <b>معلمًا بديلًا</b> اليوم يظهر لك ذلك مع أسماء الحلقات.</li>
-      ${admin ? '<li>للمدير: إحصائيات سريعة، وتذكير أسبوعي بالنسخة الاحتياطية.</li>' : ''}</ul>`, true)}
+      ${admin ? '<li>للمدير: إحصائيات سريعة، وتذكير أسبوعي بالنسخة الاحتياطية.</li>' : ''}</ul>`)}
     ${S('check', 'تسجيل الحضور', `<ol>
       <li>اختر الحلقة (حلقات اليوم في الأعلى). الجميع «حاضر» افتراضيًا.</li>
       <li>انقر على اسم الطالب لتبديل حالته: حاضر ← غائب ← غائب بعذر ← متأخر.</li>
@@ -78,4 +85,5 @@ export async function guideView(el) {
       <li>المظهر الليلي وحجم الخط: «المزيد ← العرض على هذا الجهاز».</li>
       <li>قبل تسجيل الخروج تأكّد أنه لا توجد تغييرات بانتظار الرفع.</li>
       <li>عند ظهور «نسخة جديدة متاحة» اضغط «تحديث الآن».</li></ul>`)}`;
+  if (query.s) el.querySelector(`#g-${query.s}`)?.scrollIntoView({ block: 'start' });
 }

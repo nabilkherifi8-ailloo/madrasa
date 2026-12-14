@@ -2,7 +2,7 @@
 import { esc } from '../utils.js';
 import { db } from '../db.js';
 import { APP_VERSION } from './settings.js';
-import { icon, toast } from '../ui.js';
+import { icon, toast, promptBox } from '../ui.js';
 import { setMode } from '../session.js';
 import { signIn, resetPassword, isSetupDone, setupFirstAdmin, authErrorText } from '../cloud.js';
 
@@ -60,7 +60,7 @@ export async function loginView(el, { message } = {}) {
     }
   };
   el.querySelector('#forgot').onclick = async () => {
-    const email = f.email.value.trim() || window.prompt('اكتب بريدك الإلكتروني:') || '';
+    const email = f.email.value.trim() || (await promptBox('اكتب بريدك الإلكتروني لإرسال رابط تغيير كلمة المرور:', { type: 'email', dir: 'ltr', okText: 'إرسال' })) || '';
     if (!email) return;
     try {
       await resetPassword(email);

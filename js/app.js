@@ -2,12 +2,13 @@
 import { db } from './db.js';
 import { seedDemo } from './seed.js';
 import { loadSession, currentUser, setUser, isDemo, setMode, setAuthUid } from './session.js';
-import { icon, openSheet, toast, closeSheet, confirmBox, skeleton } from './ui.js';
+import { icon, openSheet, toast, closeSheet, confirmBox, skeleton, isDirty, setDirty } from './ui.js';
 import { esc, fmtDate } from './utils.js';
 import { roleName } from './constants.js';
 import * as cloud from './cloud.js';
 import { loginView } from './views/login.js';
 import { applyPrefs } from './prefs.js';
+import { pushRecent } from './memory.js';
 
 import { homeView } from './views/home.js';
 import { attendanceView } from './views/attendance.js';
@@ -48,7 +49,7 @@ const routes = [
   { path: /^\/exams$/, view: examsView, nav: 'more' },
   { path: /^\/exams\/new$/, view: examFormView, nav: 'more' },
   { path: /^\/exams\/([\w-]+)$/, view: examFormView, nav: 'more' },
-  { path: /^\/reports$/, view: reportsView, nav: 'more' },
+  { path: /^\/reports$/, view: reportsView, nav: 'reports' },
   { path: /^\/certificate\/([\w-]+)$/, view: certificateView, nav: 'students' },
   { path: /^\/guide$/, view: guideView, nav: 'more' },
   { path: /^\/school$/, view: schoolView, nav: 'more' },
@@ -65,18 +66,44 @@ const routes = [
   { path: /^\/doc\/new$/, view: docNewView, nav: 'students' },
   { path: /^\/doc\/([\w-]+)$/, view: docView, nav: 'more' },
   { path: /^\/idcards$/, view: idCardsView, nav: 'more' },
-  { path: /^\/live$/, view: liveView, nav: 'home' },
+  { path: /^\/live$/, view: liveView, nav: 'live' },
   { path: /^\/settings$/, view: settingsView, nav: 'more' },
   { path: /^\/more$/, view: moreView, nav: 'more' },
 ];
 
 const NAV = {
-  home: ['home', 'الرئيسية'],
-  attendance: ['check', 'الحضور'],
-  recite: ['book', 'التسميع'],
-  students: ['users', 'الطلاب'],
-  more: ['menu', 'المزيد'],
+  home: ['home', 'الرئيسية', '#/'],
+  attendance: ['check', 'الحضور', '#/attendance'],
+  live: ['play', 'وضع الحلقة', '#/live'],
+  recite: ['book', 'التسميع', '#/recite'],
+  reports: ['chart', 'التقارير', '#/reports'],
+  students: ['users', 'الطلاب', '#/students'],
+  more: ['menu', 'المزيد', '#/more'],
 };
+/** الشريط السفلي حسب الدور: المعلم «وضع الحلقة»، والمدير «التقارير» */
+const navFor = (role) => (role === 'admin'
+  ? ['home', 'attendance', 'reports', 'students', 'more']
+  : ['home', 'live', 'recite', 'students', 'more']);
+let navRole = null;
+function refreshNav() {
+  const role = currentUser()?.role === 'admin' ? 'admin' : 'teacher';
+  if (role === navRole) return;
+  navRole = role;
+  const links = document.querySelectorAll('#bottomnav a');
+  navFor(role).forEach((k, i) => {
+    const [ic, label, href] = NAV[k];
+    links[i].dataset.nav = k;
+    links[i].href = href;
+    links[i].innerHTML = `${icon(ic)}<span>${label}</span>`;
+  });
+  markActiveNav();
+}
+function markActiveNav() {
+  const route = routes.find((r) => r.path.test(parseHash().path));
+  const items = [...document.querySelectorAll('[data-nav]')];
+  const target = items.some((a) => a.dataset.nav === route?.nav) ? route?.nav : route?.nav === 'live' ? 'home' : 'more';
+  items.forEach((a) => a.classList.toggle('active', a.dataset.nav === target));
+}
 
 function parseHash() {
   const h = location.hash.replace(/^#/, '') || '/';
@@ -90,12 +117,15 @@ let signedOut = false; // وضع السحابة دون دخول
 async function render() {
   const seq = ++renderSeq;
   closeSheet();
+  setDirty(false);
+  shownHash = location.hash;
   const { path, query } = parseHash();
   const view = document.getElementById('view');
   document.body.classList.toggle('auth', signedOut);
   if (signedOut) return;
   const route = routes.find((r) => r.path.test(path));
-  document.querySelectorAll('[data-nav]').forEach((a) => a.classList.toggle('active', a.dataset.nav === route?.nav));
+  refreshNav();
+  markActiveNav();
   if (!route) {
     view.innerHTML = '<div class="empty"><p>الصفحة غير موجودة.</p><a class="btn" href="#/">العودة إلى الرئيسية</a></div>';
     return;
@@ -118,11 +148,40 @@ async function render() {
       view.classList.add('enter');
     }
     if (seq === renderSeq && !query.keepScroll) window.scrollTo(0, 0);
+    if (seq === renderSeq) { rememberPage(path, view); addHelp(path, view); }
   } catch (e) {
     clearTimeout(skelT);
     console.error(e);
     view.innerHTML = `<div class="empty"><p>حدث خطأ: ${esc(e.message)}</p><a class="btn" href="#/">الرئيسية</a></div>`;
   }
+}
+
+/** زر «؟» في رأس كل صفحة يفتح شرحها من الدليل */
+const HELP = [
+  [/^\/attendance/, 'attendance'], [/^\/live/, 'live'], [/^\/recite/, 'recite'], [/^\/prep/, 'prep'], [/^\/broadcast/, 'broadcast'],
+  [/^\/(students|certificate)/, 'students'], [/^\/reports/, 'reports'], [/^\/(docs?|idcards|archive)/, 'docs'], [/^\/exams/, 'exams'],
+  [/^\/print/, 'print'], [/^\/(teachers\/[\w-]+|today)/, 'teacher'],
+  [/^\/(halaqat|teachers|settings|school|org|calendar|timetable|capacity)/, 'admin'],
+];
+function addHelp(path, view) {
+  const actions = view.querySelector('.page-head .page-actions');
+  if (!actions || actions.querySelector('.help-btn')) return;
+  let key = HELP.find(([re]) => re.test(path))?.[1];
+  if (!key) return;
+  if (key === 'admin' && currentUser()?.role !== 'admin') key = 'tips';
+  actions.insertAdjacentHTML('beforeend', `<a class="icon-btn help-btn no-print" href="#/guide?s=${key}" aria-label="شرح هذه الشاشة" title="شرح هذه الشاشة">${icon('help')}</a>`);
+}
+
+/** «آخر ما فتحت»: الطلاب والمعلمون والوثائق والاختبارات */
+const RECENT_TYPES = [
+  [/^\/students\/(?!new)[\w-]+$/, 'user', '.profile-hero h2'],
+  [/^\/teachers\/(?!new)[\w-]+$/, 'users', '.profile-hero h2, .page-head h1'],
+];
+function rememberPage(path, view) {
+  const t = RECENT_TYPES.find(([re]) => re.test(path));
+  if (!t) return;
+  const title = view.querySelector(t[2])?.textContent?.trim();
+  if (title) pushRecent(currentUser()?.id, { hash: '#' + path, title: title.slice(0, 40), icon: t[1] });
 }
 
 export function navigate(hash, { replace } = {}) {
@@ -132,7 +191,23 @@ export function navigate(hash, { replace } = {}) {
   } else if (location.hash === hash) render();
   else location.hash = hash;
 }
-window.addEventListener('hashchange', render);
+// تحذير قبل مغادرة صفحة فيها تعديلات غير محفوظة
+let shownHash = location.hash;
+let guarding = false;
+window.addEventListener('hashchange', async () => {
+  if (guarding) return;
+  if (isDirty() && location.hash !== shownHash) {
+    const target = location.hash;
+    guarding = true;
+    history.replaceState(history.state, '', shownHash);
+    const ok = await confirmBox('لديك تعديلات غير محفوظة في هذه الصفحة. هل تريد المغادرة وترك التعديلات؟', { okText: 'مغادرة دون حفظ', cancelText: 'البقاء', danger: true });
+    guarding = false;
+    if (!ok) return;
+    setDirty(false);
+    history.replaceState(history.state, '', target);
+  }
+  render();
+});
 
 async function refreshHeader() {
   const s = await db.getSettings();
@@ -156,7 +231,7 @@ async function openUserMenu() {
     <div class="card sync-box">
       <div>${navigator.onLine ? '🟢 متصل بالإنترنت' : '🟠 دون اتصال — يُحفظ كل شيء على الجهاز ويُرفع تلقائيًا لاحقًا'}</div>
       <div class="muted small">${pend ? `تغييرات بانتظار الرفع: <b>${pend}</b>` : 'لا توجد تغييرات بانتظار الرفع'}</div>
-      <div class="muted small">آخر مزامنة: ${last ? esc(fmtDate(last.slice(0, 10), { day: 'numeric', month: 'long' })) + ' ' + esc(new Date(last).toLocaleTimeString('ar-DZ', { hour: '2-digit', minute: '2-digit' })) : '—'}</div>
+      <div class="muted small">آخر مزامنة: ${last ? esc(fmtDate(last.slice(0, 10), { day: 'numeric', month: 'long' })) + ' ' + esc(new Date(last).toLocaleTimeString('ar-DZ-u-nu-latn', { hour: '2-digit', minute: '2-digit' })) : '—'}</div>
     </div>
     <form class="form" id="pwf">
       <h3>تغيير كلمة المرور</h3>
@@ -219,10 +294,7 @@ async function openUserSwitcher() {
 }
 
 function setupNav() {
-  document.querySelectorAll('[data-nav]').forEach((a) => {
-    const [ic, label] = NAV[a.dataset.nav];
-    a.innerHTML = `${icon(ic)}<span>${label}</span>`;
-  });
+  refreshNav();
   document.getElementById('userBtn').addEventListener('click', openUserMenu);
 }
 
@@ -240,7 +312,7 @@ export function updateSyncChip() {
   }
   el.hidden = signedOut;
   const pend = cloud.pendingCount();
-  const time = lastSync ? new Date(lastSync).toLocaleTimeString('ar-DZ', { hour: '2-digit', minute: '2-digit' }) : '';
+  const time = lastSync ? new Date(lastSync).toLocaleTimeString('ar-DZ-u-nu-latn', { hour: '2-digit', minute: '2-digit' }) : '';
   if (!online) {
     el.className = 'sync-chip off';
     el.innerHTML = `${icon('cloudoff')}<span>دون اتصال${pend ? ` · <b>${pend}</b>` : ''}</span>`;
@@ -304,6 +376,71 @@ async function bootDemo() {
 }
 
 let sync = null;
+let syncMe = null;
+function startMySync() {
+  sync?.stop();
+  sync = cloud.startSync(db, syncMe, {
+    onError: (e) => {
+      if (e?.code === 'permission-denied') toast('رفض الخادم الوصول إلى بعض البيانات. قد يكون حسابك معطّلًا.', 'err');
+      else if (e?.code === 'failed-precondition') console.warn('index building…', e.message);
+    },
+    onSynced: () => { lastSync = new Date().toISOString(); updateSyncChip(); },
+  });
+}
+
+/** السحب للأسفل من أعلى الصفحة: إعادة الاتصال بالخادم وإعادة رسم الصفحة */
+function setupPullToRefresh() {
+  const ind = document.createElement('div');
+  ind.className = 'ptr';
+  ind.innerHTML = `${icon('sync')}<span></span>`;
+  document.body.append(ind);
+  let y0 = null, dy = 0;
+  const can = (e) => scrollY <= 0 && !document.body.classList.contains('no-scroll') && !document.querySelector('.dlg-wrap')
+    && !e.target.closest('.att-row, input, textarea, select, .tabs, .sheet');
+  document.addEventListener('touchstart', (e) => { y0 = e.touches.length === 1 && can(e) ? e.touches[0].clientY : null; dy = 0; }, { passive: true });
+  document.addEventListener('touchmove', (e) => {
+    if (y0 == null) return;
+    dy = e.touches[0].clientY - y0;
+    if (dy <= 0 || scrollY > 0) { ind.classList.remove('show', 'arm'); return; }
+    const d = Math.min(dy, 120);
+    ind.classList.add('show');
+    ind.classList.toggle('arm', d > 80);
+    ind.style.transform = `translate(-50%, ${d * 0.6}px) rotate(${d * 3}deg)`;
+    ind.querySelector('span').textContent = d > 80 ? 'أفلت للتحديث' : 'اسحب للتحديث';
+  }, { passive: true });
+  document.addEventListener('touchend', async () => {
+    if (y0 == null) return;
+    const go = dy > 80 && ind.classList.contains('arm');
+    y0 = null;
+    ind.classList.remove('show', 'arm');
+    ind.style.transform = '';
+    if (!go) return;
+    if (syncMe && navigator.onLine) startMySync();
+    await loadSession();
+    await refreshHeader();
+    await render();
+    toast(navigator.onLine || isDemo() ? 'تم التحديث ✔' : 'دون اتصال: عُرضت البيانات المحفوظة على الجهاز');
+  });
+}
+
+/** اختصارات لوحة المفاتيح (للمدير على الحاسوب) */
+function setupShortcuts() {
+  document.addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey || currentUser()?.role !== 'admin') return;
+    if (e.target.closest?.('input, textarea, select, [contenteditable]') || document.querySelector('.dlg-wrap')) return;
+    if (e.key === '/') {
+      e.preventDefault();
+      const s = document.querySelector('#view input[type=search]');
+      if (s) s.focus(); else navigate('#/students?focus=1');
+    } else if (e.key === 'n' || e.key === 'N' || e.key === 'ى') {
+      e.preventDefault();
+      navigate('#/students/new');
+    } else if (e.key === '?') {
+      document.querySelector('.help-btn')?.click();
+    }
+  });
+}
+
 async function bootCloud() {
   cloud.initFirebase();
   await db.init({ name: `madrasa-cloud-${cloud.projectId}`, rem: cloud.remote });
@@ -349,13 +486,8 @@ async function bootCloud() {
     signedOut = false;
     document.body.classList.remove('auth');
     updateSyncChip();
-    sync = cloud.startSync(db, { uid: fbUser.uid, role: me.role }, {
-      onError: (e) => {
-        if (e?.code === 'permission-denied') toast('رفض الخادم الوصول إلى بعض البيانات. قد يكون حسابك معطّلًا.', 'err');
-        else if (e?.code === 'failed-precondition') console.warn('index building…', e.message);
-      },
-      onSynced: () => { lastSync = new Date().toISOString(); updateSyncChip(); },
-    });
+    syncMe = { uid: fbUser.uid, role: me.role };
+    startMySync();
     const hasLocal = (await db.listHalaqat()).length > 0;
     if (!hasLocal) await Promise.race([sync.ready, new Promise((r) => setTimeout(r, 15000))]);
     await loadSession();
@@ -368,6 +500,8 @@ async function boot() {
   setupNav();
   applyPrefs();
   setupNetStatus();
+  setupPullToRefresh();
+  setupShortcuts();
   try {
     if (isDemo()) await bootDemo();
     else await bootCloud();

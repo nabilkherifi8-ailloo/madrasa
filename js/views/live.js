@@ -6,6 +6,8 @@ import { ATT, BEHAVIOR, behaviorName, nextBehavior, periodName, gradeName } from
 import { icon, toast, pageHead, empty, buzz } from '../ui.js';
 import { memorizedFor, amountText, inferDesc, shortPos } from '../quran.js';
 import { holidayOn } from '../stats.js';
+import { getLastHalaqa, setLastHalaqa } from '../memory.js';
+import { navigate } from '../app.js';
 import { openRecitationForm } from './recite-form.js';
 
 const SHORT = { present: 'ح', absent: 'غ', excused: 'ع', late: 'م' };
@@ -35,6 +37,11 @@ export async function liveView(el, { query, isCurrent }) {
   const today = todayISO();
   const wd = new Date().getDay();
   const halaqa = halaqat.find((h) => h.id === query.h);
+  if (!halaqa && !query.pick) {
+    const last = halaqat.find((h) => h.id === getLastHalaqa()) || (halaqat.length === 1 ? halaqat[0] : null);
+    if (last) { navigate(`#/live?h=${last.id}`, { replace: true }); return; }
+  }
+  if (halaqa) setLastHalaqa(halaqa.id);
 
   if (!halaqa) {
     const sorted = [...halaqat].sort((a, b) => Number(b.days?.includes(wd)) - Number(a.days?.includes(wd)) || (a.startTime || '').localeCompare(b.startTime || ''));
@@ -186,7 +193,7 @@ export async function liveView(el, { query, isCurrent }) {
     next();
   }
 
-  el.innerHTML = `${pageHead('وضع الحلقة', { back: '#/', actions: `<a class="icon-btn" href="#/attendance?h=${halaqa.id}" aria-label="شاشة الحضور الكاملة" title="شاشة الحضور الكاملة">${icon('check')}</a>` })}
+  el.innerHTML = `${pageHead('وضع الحلقة', { back: '#/live?pick=1', actions: `<a class="icon-btn" href="#/attendance?h=${halaqa.id}" aria-label="شاشة الحضور الكاملة" title="شاشة الحضور الكاملة">${icon('check')}</a>` })}
     <section class="live-head" id="liveHead"></section>
     <div id="liveList" class="live-list"></div>`;
   redraw();

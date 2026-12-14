@@ -100,13 +100,17 @@ function bindExport(box, name, rowsFn, sheet = 'التقرير') {
   };
 }
 
+const LAST_REP = 'madrasa.lastReport';
 export async function reportsView(el, { query: q = {} } = {}) {
+  // تذكّر آخر تبويب وفترة وحلقة
+  if (!Object.keys(q).length) { try { Object.assign(q, JSON.parse(localStorage.getItem(LAST_REP) || '{}')); } catch { /* */ } }
+  localStorage.setItem(LAST_REP, JSON.stringify(Object.fromEntries(['r', 'p', 'h', 'from', 'to'].filter((k) => q[k]).map((k) => [k, q[k]]))));
   const tab = TABS.some((t) => t.v === q.r) ? q.r : 'overview';
   const halaqatAll = await visibleHalaqat();
   setYears(await db.listKind('school', 'year'));
   if (q.h && !halaqatAll.some((h) => h.id === q.h)) q.h = '';
   const tabs = `<nav class="tabs scroll no-print">${TABS.map((t) =>
-    `<a class="tab ${t.v === tab ? 'on' : ''}" href="${qs({ r: t.v })}">${t.n}</a>`).join('')}</nav>`;
+    `<a class="tab ${t.v === tab ? 'on' : ''}" href="${qs({ r: t.v, p: q.p, h: q.h, from: q.from, to: q.to })}">${t.n}</a>`).join('')}</nav>`;
   el.innerHTML = `${pageHead('التقارير', { back: '#/more' })}${tabs}<div id="rep"><div class="loading">جارٍ الحساب…</div></div>`;
   const box = el.querySelector('#rep');
   if (!halaqatAll.length) { box.innerHTML = empty('لا توجد حلقات ضمن صلاحياتك.'); return; }

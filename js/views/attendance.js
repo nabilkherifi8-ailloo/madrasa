@@ -3,8 +3,9 @@ import { db } from '../db.js';
 import { currentUser, visibleHalaqat } from '../session.js';
 import { esc, todayISO, fmtDate, waLink, parseISO } from '../utils.js';
 import { ATT, attName, nextAtt, periodName, BEHAVIOR, behaviorName, nextBehavior } from '../constants.js';
-import { icon, toast, pageHead, empty, options, buzz } from '../ui.js';
+import { icon, toast, pageHead, empty, options, buzz, setDirty } from '../ui.js';
 import { navigate } from '../app.js';
+import { getLastHalaqa, setLastHalaqa } from '../memory.js';
 import { absenceMessage } from './messages.js';
 import { holidayOn } from '../stats.js';
 
@@ -17,6 +18,12 @@ export async function attendanceView(el, { query }) {
   const wd = new Date().getDay();
   const date = query.d || todayISO();
   let halaqa = halaqat.find((h) => h.id === query.h);
+  // تذكّر آخر حلقة: نفتحها مباشرة (ويبقى اختيار غيرها من القائمة أعلى الصفحة)
+  if (!halaqa && !query.pick) {
+    const last = halaqat.find((h) => h.id === getLastHalaqa()) || (halaqat.length === 1 ? halaqat[0] : null);
+    if (last) { navigate(`#/attendance?h=${last.id}${query.d ? `&d=${query.d}` : ''}`, { replace: true }); return; }
+  }
+  if (halaqa) setLastHalaqa(halaqa.id);
 
   if (!halaqa) {
     // اختيار الحلقة: حلقات اليوم أولًا
@@ -45,6 +52,7 @@ export async function attendanceView(el, { query }) {
   const behavior = { ...(existing?.behavior || {}) };
   let mode = 'att'; // att | beh
   const markDirty = () => {
+    setDirty(true);
     const line = el.querySelector('.state-line');
     if (line) line.innerHTML = '<b class="warn-text">تعديلات غير محفوظة — اضغط «حفظ الحضور»</b>';
   };
@@ -86,7 +94,7 @@ export async function attendanceView(el, { query }) {
   };
 
   const draw = () => {
-    el.innerHTML = `${pageHead('الحضور', { back: '#/attendance' })}
+    el.innerHTML = `${pageHead('الحضور', { back: '#/attendance?pick=1' })}
       <div class="card att-head">
         <div class="field-row">
           <label class="field grow"><span>الحلقة</span>
@@ -201,6 +209,7 @@ export async function attendanceView(el, { query }) {
     el.querySelector('#saveAtt').onclick = async () => {
       const before = existing ? { ...existing } : null;
       const beh = Object.fromEntries(Object.entries(behavior).filter(([, v]) => v));
+      setDirty(false);
       const saved = await db.saveAttendance({ halaqaId: halaqa.id, date, records: { ...records }, behavior: beh, takenBy: currentUser()?.id });
       buzz(30);
       toast('تم حفظ الحضور ✔', 'ok', {

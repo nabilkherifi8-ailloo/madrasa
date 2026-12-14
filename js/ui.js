@@ -21,6 +21,14 @@ export function toast(msg, kind = 'ok', { undo } = {}) {
   toastTimer = setTimeout(() => (el.className = 'toast'), undo ? 7000 : 2600);
 }
 
+// زر الرجوع في أندرويد: فتح نافذة يضيف خطوة في السجل، فيغلقها الرجوع بدل مغادرة الصفحة
+let sheetToken = 0;
+let sheetClose = null;
+window.addEventListener('popstate', () => {
+  if (dlgCancel) { dlgCancel(); return; }
+  if (sheetClose) { const c = sheetClose; sheetClose = null; c({ fromBack: true }); }
+});
+
 /** نافذة سفلية. تُرجع عنصر المحتوى ودالة الإغلاق */
 export function openSheet(html, { onClose } = {}) {
   const sheet = document.getElementById('sheet');
@@ -31,17 +39,28 @@ export function openSheet(html, { onClose } = {}) {
     </div>`;
   sheet.classList.remove('hidden');
   document.body.classList.add('no-scroll');
-  const close = () => {
+  const token = ++sheetToken;
+  if (!history.state?.sheet) history.pushState({ sheet: 1 }, '');
+  const hashAtOpen = location.hash;
+  const close = ({ fromBack } = {}) => {
+    if (token !== sheetToken || sheet.classList.contains('hidden')) return;
     sheet.classList.add('hidden');
     sheet.innerHTML = '';
     document.body.classList.remove('no-scroll');
+    sheetClose = null;
+    // إزالة خطوة السجل الإضافية، إلا إذا انتقلنا إلى صفحة أخرى أو فُتحت نافذة جديدة فورًا
+    if (!fromBack) setTimeout(() => {
+      if (token === sheetToken && history.state?.sheet && location.hash === hashAtOpen && document.getElementById('sheet').classList.contains('hidden')) history.back();
+    }, 0);
     onClose?.();
   };
-  sheet.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', close));
+  sheetClose = close;
+  sheet.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => close()));
   return { el: sheet.querySelector('.sheet-body'), close };
 }
 export function closeSheet() {
   const sheet = document.getElementById('sheet');
+  sheetClose = null;
   if (!sheet.classList.contains('hidden')) {
     sheet.classList.add('hidden');
     sheet.innerHTML = '';
@@ -49,9 +68,56 @@ export function closeSheet() {
   }
 }
 
-export function confirmBox(msg) {
-  return Promise.resolve(window.confirm(msg));
+// نافذة حوار بتصميم التطبيق (تأكيد أو إدخال نص)
+let dlgCancel = null;
+function dialog({ title = '', msg, okText = 'موافق', cancelText = 'إلغاء', danger = false, input = null }) {
+  if (window.__autoConfirm) return Promise.resolve(input ? input.value ?? '' : true);
+  return new Promise((resolve) => {
+    const box = document.createElement('div');
+    box.className = 'dlg-wrap';
+    box.innerHTML = `<div class="dlg" role="alertdialog" aria-modal="true" aria-labelledby="dlgMsg">
+      <div class="dlg-ic ${danger ? 'bad' : ''}">${icon(danger ? 'trash' : input ? 'edit' : 'help')}</div>
+      ${title ? `<h3>${esc(title)}</h3>` : ''}
+      <p id="dlgMsg">${esc(msg)}</p>
+      ${input ? `<input class="dlg-in" type="${input.type || 'text'}" dir="${input.dir || 'auto'}" value="${esc(input.value || '')}" placeholder="${esc(input.placeholder || '')}">` : ''}
+      <div class="dlg-act"><button type="button" class="btn ghost" data-v="0">${esc(cancelText)}</button>
+        <button type="button" class="btn ${danger ? 'danger' : ''}" data-v="1" id="dlgOk">${esc(okText)}</button></div></div>`;
+    document.body.append(box);
+    const inp = box.querySelector('.dlg-in');
+    const prevFocus = document.activeElement;
+    (inp || box.querySelector('#dlgOk')).focus();
+    const done = (ok) => {
+      dlgCancel = null;
+      box.remove();
+      document.removeEventListener('keydown', onKey, true);
+      prevFocus?.focus?.({ preventScroll: true });
+      resolve(input ? (ok ? inp.value.trim() : null) : ok);
+    };
+    const onKey = (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); done(false); }
+      else if (e.key === 'Enter' && (inp || document.activeElement?.id === 'dlgOk')) { e.preventDefault(); done(true); }
+    };
+    document.addEventListener('keydown', onKey, true);
+    dlgCancel = () => done(false);
+    box.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-v]');
+      if (b) done(b.dataset.v === '1');
+      else if (e.target === box) done(false);
+    });
+  });
 }
+
+/** تأكيد بتصميم التطبيق. الحذف يظهر بالأحمر تلقائيًا */
+export function confirmBox(msg, opts = {}) {
+  const danger = opts.danger ?? /حذف|استبدال|نهائي/.test(msg);
+  return dialog({ msg, danger, okText: opts.okText || (danger ? 'نعم، متابعة' : 'موافق'), cancelText: opts.cancelText });
+}
+
+/** إدخال نص بتصميم التطبيق: يُرجع النص أو null عند الإلغاء */
+export function promptBox(msg, { value = '', type, dir, placeholder, okText } = {}) {
+  return dialog({ msg, input: { value, type, dir, placeholder }, okText: okText || 'موافق' });
+}
+
 
 export function options(list, selected, { empty } = {}) {
   const sel = selected == null ? '' : String(selected);
@@ -148,3 +214,11 @@ const PATHS = {
 export function icon(name, cls = '') {
   return `<svg class="ic ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${PATHS[name] || ''}"/></svg>`;
 }
+
+// تعديلات غير محفوظة: النماذج ذات data-guard، أو ما تعلنه الشاشة بنفسها
+let dirty = false;
+export const setDirty = (v = true) => { dirty = !!v; };
+export const isDirty = () => dirty;
+document.addEventListener('input', (e) => { if (e.target.closest?.('form[data-guard]')) dirty = true; }, true);
+document.addEventListener('submit', (e) => { if (e.target.closest?.('form[data-guard]')) dirty = false; }, true);
+window.addEventListener('beforeunload', (e) => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });

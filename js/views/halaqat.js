@@ -39,7 +39,7 @@ export async function halaqaFormView(el, { params }) {
   const studentsIn = id ? (await db.listStudents({ halaqaId: id })).length : 0;
 
   el.innerHTML = `${pageHead(id ? 'تعديل الحلقة' : 'حلقة جديدة', { back: '#/halaqat' })}
-    <form class="card form" id="f">
+    <form data-guard class="card form" id="f">
       <label class="field"><span>اسم الحلقة *</span><input name="name" required value="${esc(h.name)}"></label>
       <label class="field"><span>المعلم *</span><select name="teacherId" required>${options(teachers.map((t) => ({ v: t.id, n: t.name })), h.teacherId)}</select></label>
       <fieldset class="field"><legend>أيام الدراسة *</legend>

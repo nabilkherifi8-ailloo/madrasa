@@ -93,7 +93,7 @@ export async function studentFormView(el, { params, query }) {
   }
 
   el.innerHTML = `${pageHead(id ? 'تعديل بيانات الطالب' : 'إضافة طالب', { back: id ? `#/students/${id}` : '#/students' })}
-    <form class="card form" id="f" autocomplete="off">
+    <form data-guard class="card form" id="f" autocomplete="off">
       <label class="field"><span>الاسم الكامل *</span><input name="fullName" required value="${esc(s.fullName)}" autofocus></label>
       <div class="field-row">
         <label class="field grow"><span>الحلقة *</span>

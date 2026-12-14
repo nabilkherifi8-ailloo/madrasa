@@ -27,7 +27,7 @@ export function prevMonth(ym = thisMonth()) {
 
 export function monthName(ym) {
   const [y, m] = ym.split('-').map(Number);
-  return new Intl.DateTimeFormat('ar-DZ', { month: 'long', year: 'numeric' }).format(new Date(y, m - 1, 1));
+  return new Intl.DateTimeFormat('ar-DZ-u-nu-latn', { month: 'long', year: 'numeric' }).format(new Date(y, m - 1, 1));
 }
 
 // السنوات الدراسية (من شؤون المدرسة) تظهر فتراتٍ جاهزة في التقارير
