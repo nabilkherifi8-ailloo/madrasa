@@ -3,7 +3,7 @@ import { db } from '../db.js';
 import { currentUser, visibleHalaqat } from '../session.js';
 import { esc, todayISO, fmtDate, waLink, parseISO } from '../utils.js';
 import { ATT, attName, nextAtt, periodName, BEHAVIOR, behaviorName, nextBehavior } from '../constants.js';
-import { icon, toast, pageHead, empty, options } from '../ui.js';
+import { icon, toast, pageHead, empty, options, buzz } from '../ui.js';
 import { navigate } from '../app.js';
 import { absenceMessage } from './messages.js';
 import { holidayOn } from '../stats.js';
@@ -102,7 +102,7 @@ export async function attendanceView(el, { query }) {
       </div>
       ${absentBox}
       <div class="seg-pref mode-seg" id="modeSeg"><button type="button" data-v="att" class="${mode === 'att' ? 'on' : ''}">الحضور</button><button type="button" data-v="beh" class="${mode === 'beh' ? 'on' : ''}">السلوك والمواظبة</button></div>
-      <p class="hint">${mode === 'att' ? 'انقر على اسم الطالب لتبديل الحالة: حاضر ← غائب ← غائب بعذر ← متأخر' : 'انقر لتبديل السلوك: ممتاز ← حسن ← يحتاج متابعة ← بدون (اختياري)'}</p>
+      <p class="hint">${mode === 'att' ? 'انقر على الاسم لتبديل الحالة (حاضر ← غائب ← بعذر ← متأخر)، أو اسحبه: يمينًا حاضر · يسارًا غائب' : 'انقر لتبديل السلوك: ممتاز ← حسن ← يحتاج متابعة ← بدون (اختياري)'}</p>
       ${students.length ? `<div class="att-list" id="attList">${students.map(rowHtml).join('')}</div>` : empty('لا يوجد طلاب نشطون في هذه الحلقة.', `<a class="btn" href="#/students/new?h=${halaqa.id}">إضافة طالب</a>`)}
       <div class="sticky-actions">
         <button class="btn ghost" id="allPresent" type="button">الكل حاضر</button>
@@ -115,13 +115,70 @@ export async function attendanceView(el, { query }) {
     }));
     el.querySelector('#hSel').onchange = (e) => navigate(`#/attendance?h=${e.target.value}&d=${date}`);
     el.querySelector('#dSel').onchange = (e) => e.target.value && navigate(`#/attendance?h=${halaqa.id}&d=${e.target.value}`);
-    el.querySelector('#attList')?.addEventListener('click', (e) => {
+    const list = el.querySelector('#attList');
+    let swallowUntil = 0;
+    const setRow = (sid) => {
+      const row = list.querySelector(`.att-row[data-id="${sid}"]`);
+      if (row) row.outerHTML = rowHtml(students.find((x) => x.id === sid));
+      el.querySelector('#sum').innerHTML = summary();
+      markDirty();
+    };
+    // السحب: يمينًا = حاضر، يسارًا = غائب
+    if (list) {
+      let sw = null;
+      const reset = () => {
+        if (!sw) return;
+        sw.b.style.transform = '';
+        sw.b.classList.remove('swiping', 'sw-arm');
+        delete sw.b.dataset.swipe;
+        sw = null;
+      };
+      list.addEventListener('pointerdown', (e) => {
+        const b = e.target.closest('.att-row');
+        if (!b || mode !== 'att' || e.target.closest('[data-stop]')) return;
+        sw = { b, x: e.clientX, y: e.clientY, dx: 0, on: false };
+      });
+      list.addEventListener('pointermove', (e) => {
+        if (!sw) return;
+        const dx = e.clientX - sw.x, dy = e.clientY - sw.y;
+        if (!sw.on) {
+          if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { sw = null; return; }
+          if (Math.abs(dx) < 12) return;
+          sw.on = true;
+          sw.b.classList.add('swiping');
+          try { sw.b.setPointerCapture(e.pointerId); } catch { /* */ }
+        }
+        sw.dx = dx;
+        sw.b.style.transform = `translateX(${Math.max(-120, Math.min(120, dx))}px)`;
+        sw.b.dataset.swipe = dx > 0 ? 'present' : 'absent';
+        const arm = Math.abs(dx) > 70;
+        if (arm && !sw.b.classList.contains('sw-arm')) buzz(8);
+        sw.b.classList.toggle('sw-arm', arm);
+      });
+      list.addEventListener('pointerup', () => {
+        if (!sw) return;
+        if (sw.on) {
+          swallowUntil = Date.now() + 400;
+          const { dx, b } = sw;
+          reset();
+          if (Math.abs(dx) > 70) {
+            records[b.dataset.id] = dx > 0 ? 'present' : 'absent';
+            buzz(20);
+            setRow(b.dataset.id);
+          }
+        } else sw = null;
+      });
+      list.addEventListener('pointercancel', reset);
+    }
+    list?.addEventListener('click', (e) => {
+      if (Date.now() < swallowUntil) return;
       if (e.target.closest('[data-stop]')) return;
       const b = e.target.closest('.att-row');
       if (!b) return;
       const sid = b.dataset.id;
       if (mode === 'beh') behavior[sid] = nextBehavior(behavior[sid]);
       else records[sid] = nextAtt(records[sid]);
+      buzz();
       markDirty();
       const s = students.find((x) => x.id === sid);
       b.outerHTML = rowHtml(s);
@@ -137,7 +194,7 @@ export async function attendanceView(el, { query }) {
       const b = e.target.closest('button'); if (!b) return;
       mode = b.dataset.v;
       el.querySelectorAll('#modeSeg button').forEach((x) => x.classList.toggle('on', x === b));
-      el.querySelector('.hint').textContent = mode === 'att' ? 'انقر على اسم الطالب لتبديل الحالة: حاضر ← غائب ← غائب بعذر ← متأخر' : 'انقر لتبديل السلوك: ممتاز ← حسن ← يحتاج متابعة ← بدون (اختياري)';
+      el.querySelector('.hint').textContent = mode === 'att' ? 'انقر على الاسم لتبديل الحالة (حاضر ← غائب ← بعذر ← متأخر)، أو اسحبه: يمينًا حاضر · يسارًا غائب' : 'انقر لتبديل السلوك: ممتاز ← حسن ← يحتاج متابعة ← بدون (اختياري)';
       const list = el.querySelector('#attList');
       if (list) list.innerHTML = students.map(rowHtml).join('');
     };
@@ -145,6 +202,7 @@ export async function attendanceView(el, { query }) {
       const before = existing ? { ...existing } : null;
       const beh = Object.fromEntries(Object.entries(behavior).filter(([, v]) => v));
       const saved = await db.saveAttendance({ halaqaId: halaqa.id, date, records: { ...records }, behavior: beh, takenBy: currentUser()?.id });
+      buzz(30);
       toast('تم حفظ الحضور ✔', 'ok', {
         undo: async () => {
           await db.restore('attendance', before, saved.id);

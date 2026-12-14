@@ -186,3 +186,8 @@ export async function downloadXlsx(filename, sheets) {
   const data = X.write(wb, { type: 'array', bookType: 'xlsx', compression: true });
   download(filename, new Blob([data], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
 }
+
+/** نطاق وقت الحلقة معزولًا باتجاه يسار-يمين حتى لا ينقلب في النص العربي */
+export const timeRange = (h) => (h?.startTime ? `<bdi dir="ltr">${esc(h.startTime)}${h.endTime ? `–${esc(h.endTime)}` : ''}</bdi>` : '');
+/** النسخة النصية (للوثائق) بعلامات العزل */
+export const timeRangeText = (h) => (h?.startTime ? `\u2066${h.startTime}${h.endTime ? `–${h.endTime}` : ''}\u2069` : '');

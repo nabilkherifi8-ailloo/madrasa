@@ -54,7 +54,7 @@ export async function studentsView(el, { query }) {
             </a>`;
           })
           .join('')
-      : empty('لا يوجد طلاب مطابقون.');
+      : empty(students.length ? 'لا يوجد طلاب مطابقون للبحث.' : 'لا يوجد طلاب بعد.', students.length ? '' : '<a class="btn" href="#/students/new">إضافة أول طالب</a>', students.length ? 'search' : 'users');
     const add = el.querySelector('#addBtn');
     add.href = `#/students/new${f.h ? `?h=${f.h}` : ''}`;
   };

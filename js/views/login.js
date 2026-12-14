@@ -1,28 +1,48 @@
 // شاشة الدخول، وإنشاء حساب المدير عند أول استعمال
 import { esc } from '../utils.js';
+import { db } from '../db.js';
+import { APP_VERSION } from './settings.js';
 import { icon, toast } from '../ui.js';
 import { setMode } from '../session.js';
 import { signIn, resetPassword, isSetupDone, setupFirstAdmin, authErrorText } from '../cloud.js';
 
 export async function loginView(el, { message } = {}) {
+  let school = 'المدرسة القرآنية';
+  try { school = (await db.getSettings())?.schoolName || school; } catch { /* قاعدة البيانات غير جاهزة */ }
   el.innerHTML = `
     <div class="auth-wrap">
-      <div class="auth-logo"><img src="icons/icon.svg" alt="" width="72" height="72"></div>
-      <h1 class="center">تسيير المدرسة القرآنية</h1>
+      <section class="auth-hero">
+        <div class="auth-logo"><img src="icons/icon.svg" alt="" width="64" height="64"></div>
+        <h1>${esc(school)}</h1>
+        <p>منصة تسيير الحلقات القرآنية</p>
+        <div class="hero-meta">
+          <span class="hero-chip">${icon('check')} الحضور</span>
+          <span class="hero-chip">${icon('book')} التسميع</span>
+          <span class="hero-chip">${icon('award')} الاختبارات</span>
+        </div>
+      </section>
       ${message ? `<div class="alert">${esc(message)}</div>` : ''}
-      <form class="card form" id="lf" autocomplete="on">
+      <form class="card form auth-card" id="lf" autocomplete="on">
         <h2>تسجيل الدخول</h2>
-        <label class="field"><span>البريد الإلكتروني</span><input name="email" type="email" dir="ltr" required autocomplete="username" inputmode="email"></label>
-        <label class="field"><span>كلمة المرور</span><input name="password" type="password" dir="ltr" required autocomplete="current-password"></label>
+        <label class="field"><span>البريد الإلكتروني</span><input name="email" type="email" dir="ltr" required autocomplete="username" inputmode="email" placeholder="name@example.com"></label>
+        <label class="field"><span>كلمة المرور</span>
+          <span class="pw-wrap"><input name="password" type="password" dir="ltr" required autocomplete="current-password"><button type="button" class="pw-eye" id="eye" aria-label="إظهار كلمة المرور">إظهار</button></span></label>
         <button class="btn big" type="submit" id="lb">${icon('user')} دخول</button>
         <button class="btn ghost small" type="button" id="forgot">نسيت كلمة المرور؟</button>
       </form>
       <div id="setupBox"></div>
-      <div class="card">
+      <div class="auth-demo">
         <p class="muted small">تريد رؤية التطبيق قبل إدخال بياناتكم؟ جرّبه ببيانات وهمية على هذا الجهاز فقط، دون حساب.</p>
         <button class="btn secondary" type="button" id="demo">تجربة التطبيق ببيانات وهمية</button>
       </div>
+      <p class="auth-foot">${icon('cloudoff')} بعد الدخول الأول يعمل التطبيق دون إنترنت، ويرفع التعديلات عند عودة الاتصال · الإصدار ${APP_VERSION}</p>
     </div>`;
+  el.querySelector('#eye').onclick = (e) => {
+    const i = el.querySelector('[name=password]');
+    const show = i.type === 'password';
+    i.type = show ? 'text' : 'password';
+    e.target.textContent = show ? 'إخفاء' : 'إظهار';
+  };
 
   const f = el.querySelector('#lf');
   f.onsubmit = async (e) => {

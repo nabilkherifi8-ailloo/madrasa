@@ -67,9 +67,26 @@ export function numOptions(from, to, selected, fmt = (n) => n) {
   return s;
 }
 
-export function empty(text, actionHtml = '') {
-  return `<div class="empty"><div class="empty-icon">${icon('book')}</div><p>${esc(text)}</p>${actionHtml}</div>`;
+/** حالة فارغة: أيقونة تناسب المعنى، ونص، وزر للخطوة التالية إن وُجد */
+export function empty(text, actionHtml = '', ic) {
+  let tone = '';
+  if (!ic) {
+    if (/للمدير فقط|صلاحية/.test(text)) ic = 'lock';
+    else if (/غير موجود|لا نتائج|مطابق|بهذا الرقم/.test(text)) ic = 'search';
+    else if (/✔|الحمد لله|ما شاء الله/.test(text)) { ic = 'check'; tone = 'ok'; }
+    else ic = 'book';
+  }
+  return `<div class="empty ${tone}"><div class="empty-icon">${icon(ic)}</div><p>${esc(text)}</p>${actionHtml ? `<div class="empty-act">${actionHtml}</div>` : ''}</div>`;
 }
+
+/** اهتزاز خفيف (إن دعمه الجهاز) */
+export function buzz(ms = 12) {
+  try { navigator.vibrate?.(ms); } catch { /* غير مدعوم */ }
+}
+
+/** هيكل مبدئي أثناء تحميل الصفحة */
+export const skeleton = () => `<div class="skel" aria-busy="true" aria-label="جارٍ التحميل">
+  <div class="sk sk-title"></div><div class="sk sk-card"></div><div class="sk sk-row"></div><div class="sk sk-row"></div><div class="sk sk-row short"></div></div>`;
 
 export function pageHead(title, { back, actions = '' } = {}) {
   return `<div class="page-head">
@@ -120,6 +137,12 @@ const PATHS = {
   cap: 'M2 9.5 12 4.5l10 5-10 5zM6 11.5v5c2.5 2.2 9.5 2.2 12 0v-5M22 9.5V15',
   logout: 'M14 4h5v16h-5M10 8l-4 4 4 4M6 12h10',
   sun: 'M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4',
+  lock: 'M6 11h12v10H6zM8.5 11V7.5a3.5 3.5 0 0 1 7 0V11M12 15v2',
+  cloud: 'M7 18a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 8.5a4.75 4.75 0 0 1-.5 9.5z',
+  cloudoff: 'M3 3l18 18M8.5 6.2A6 6 0 0 1 18 8.5a4.75 4.75 0 0 1 2.3 8.4M17 18H7a4.5 4.5 0 0 1-.6-8.96',
+  sync: 'M20 11a8 8 0 0 0-14.3-4.3L4 9M4 4v5h5M4 13a8 8 0 0 0 14.3 4.3L20 15M20 20v-5h-5',
+  play: 'M8 5v14l11-7z',
+  zap: 'M13 2 4 14h7l-1 8 9-12h-7z',
   help: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01',
 };
 export function icon(name, cls = '') {

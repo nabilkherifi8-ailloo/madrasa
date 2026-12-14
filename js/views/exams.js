@@ -49,7 +49,7 @@ export async function examsView(el, { query }) {
           </a>`
           )
           .join('')
-      : empty('لا توجد اختبارات.');
+      : empty('لا توجد اختبارات في هذه القائمة.', '<a class="btn" href="#/exams/new">تسجيل اختبار</a>', 'award');
   };
   // المؤهلون: أحزاب مكتملة لم يجتزها الطالب في اختبار ناجح
   el.querySelector('#eligBox').addEventListener('toggle', async (ev) => {

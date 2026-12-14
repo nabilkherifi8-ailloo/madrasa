@@ -2,7 +2,7 @@
 import { db } from './db.js';
 import { seedDemo } from './seed.js';
 import { loadSession, currentUser, setUser, isDemo, setMode, setAuthUid } from './session.js';
-import { icon, openSheet, toast, closeSheet, confirmBox } from './ui.js';
+import { icon, openSheet, toast, closeSheet, confirmBox, skeleton } from './ui.js';
 import { esc, fmtDate } from './utils.js';
 import { roleName } from './constants.js';
 import * as cloud from './cloud.js';
@@ -29,6 +29,7 @@ import { prepView } from './views/prep.js';
 import { archiveView } from './views/archive.js';
 import { broadcastView } from './views/broadcast.js';
 import { docsView, docView, docNewView, idCardsView } from './views/docs.js';
+import { liveView } from './views/live.js';
 
 const routes = [
   { path: /^\/?$/, view: homeView, nav: 'home' },
@@ -64,6 +65,7 @@ const routes = [
   { path: /^\/doc\/new$/, view: docNewView, nav: 'students' },
   { path: /^\/doc\/([\w-]+)$/, view: docView, nav: 'more' },
   { path: /^\/idcards$/, view: idCardsView, nav: 'more' },
+  { path: /^\/live$/, view: liveView, nav: 'home' },
   { path: /^\/settings$/, view: settingsView, nav: 'more' },
   { path: /^\/more$/, view: moreView, nav: 'more' },
 ];
@@ -83,6 +85,7 @@ function parseHash() {
 }
 
 let renderSeq = 0;
+let lastPath = null;
 let signedOut = false; // وضع السحابة دون دخول
 async function render() {
   const seq = ++renderSeq;
@@ -98,11 +101,25 @@ async function render() {
     return;
   }
   const params = path.match(route.path).slice(1);
+  // صفحة جديدة: هيكل مبدئي إن تأخّر التحميل، ثم ظهور ناعم. إعادة رسم الصفحة نفسها تبقى ساكنة.
+  const samePage = path === lastPath;
+  lastPath = path;
+  const first = view.firstElementChild;
+  const skelT = samePage ? 0 : setTimeout(() => {
+    if (seq === renderSeq && view.firstElementChild === first) view.innerHTML = skeleton();
+  }, 160);
   try {
     const ctx = { params, query, isCurrent: () => seq === renderSeq };
     await route.view(view, ctx);
+    clearTimeout(skelT);
+    if (seq === renderSeq && !samePage) {
+      view.classList.remove('enter');
+      void view.offsetWidth;
+      view.classList.add('enter');
+    }
     if (seq === renderSeq && !query.keepScroll) window.scrollTo(0, 0);
   } catch (e) {
+    clearTimeout(skelT);
     console.error(e);
     view.innerHTML = `<div class="empty"><p>حدث خطأ: ${esc(e.message)}</p><a class="btn" href="#/">الرئيسية</a></div>`;
   }
@@ -209,12 +226,42 @@ function setupNav() {
   document.getElementById('userBtn').addEventListener('click', openUserMenu);
 }
 
+/** مؤشر المزامنة في الشريط العلوي: متصل/دون اتصال، والتعديلات المنتظرة، ووقت آخر مزامنة */
+let lastSync = null;
+export function updateSyncChip() {
+  const el = document.getElementById('syncBtn');
+  if (!el) return;
+  const online = navigator.onLine;
+  if (isDemo()) {
+    el.hidden = online;
+    el.className = 'sync-chip off';
+    el.innerHTML = `${icon('cloudoff')}<span>دون اتصال</span>`;
+    return;
+  }
+  el.hidden = signedOut;
+  const pend = cloud.pendingCount();
+  const time = lastSync ? new Date(lastSync).toLocaleTimeString('ar-DZ', { hour: '2-digit', minute: '2-digit' }) : '';
+  if (!online) {
+    el.className = 'sync-chip off';
+    el.innerHTML = `${icon('cloudoff')}<span>دون اتصال${pend ? ` · <b>${pend}</b>` : ''}</span>`;
+    el.title = pend ? `${pend} تعديل محفوظ على الجهاز، يُرفع عند عودة الاتصال` : 'دون اتصال — يُحفظ كل شيء على الجهاز';
+  } else if (pend) {
+    el.className = 'sync-chip busy';
+    el.innerHTML = `${icon('sync')}<span><b>${pend}</b></span>`;
+    el.title = `جارٍ رفع ${pend} تعديل`;
+  } else {
+    el.className = 'sync-chip ok';
+    el.innerHTML = `${icon('cloud')}${time ? `<span>${esc(time)}</span>` : ''}`;
+    el.title = time ? `كل شيء محفوظ على الخادم · آخر مزامنة ${time}` : 'متصل';
+  }
+  el.setAttribute('aria-label', el.title);
+}
+
 function setupNetStatus() {
-  const el = document.getElementById('netStatus');
-  const upd = () => (el.hidden = navigator.onLine);
-  window.addEventListener('online', upd);
-  window.addEventListener('offline', upd);
-  upd();
+  window.addEventListener('online', updateSyncChip);
+  window.addEventListener('offline', updateSyncChip);
+  document.getElementById('syncBtn').addEventListener('click', openUserMenu);
+  updateSyncChip();
 }
 
 function setupServiceWorker() {
@@ -261,7 +308,8 @@ async function bootCloud() {
   cloud.initFirebase();
   await db.init({ name: `madrasa-cloud-${cloud.projectId}`, rem: cloud.remote });
   const view = document.getElementById('view');
-  cloud.onPending((n) => document.getElementById('userBtn').classList.toggle('pending', n > 0));
+  lastSync = await db.getMeta('lastSyncAt');
+  cloud.onPending(updateSyncChip);
   cloud.onWriteError((e) => toast(e?.code === 'permission-denied' ? 'رُفض حفظ تعديل: ليست لديك صلاحية عليه.' : 'تعذّر رفع تعديل إلى الخادم.', 'err'));
   db.subscribe((col) => {
     if (col === 'settings' || col === 'teachers' || col === '*') loadSession().then(refreshHeader);
@@ -275,6 +323,7 @@ async function bootCloud() {
       await loadSession();
       signedOut = true;
       document.body.classList.add('auth');
+      updateSyncChip();
       await refreshHeader();
       await loginView(view);
       return;
@@ -299,11 +348,13 @@ async function bootCloud() {
     setAuthUid(fbUser.uid);
     signedOut = false;
     document.body.classList.remove('auth');
+    updateSyncChip();
     sync = cloud.startSync(db, { uid: fbUser.uid, role: me.role }, {
       onError: (e) => {
         if (e?.code === 'permission-denied') toast('رفض الخادم الوصول إلى بعض البيانات. قد يكون حسابك معطّلًا.', 'err');
         else if (e?.code === 'failed-precondition') console.warn('index building…', e.message);
       },
+      onSynced: () => { lastSync = new Date().toISOString(); updateSyncChip(); },
     });
     const hasLocal = (await db.listHalaqat()).length > 0;
     if (!hasLocal) await Promise.race([sync.ready, new Promise((r) => setTimeout(r, 15000))]);

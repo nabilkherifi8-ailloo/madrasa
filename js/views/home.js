@@ -1,7 +1,7 @@
 // الصفحة الرئيسية: حلقات اليوم حسب يوم الأسبوع
 import { db } from '../db.js';
 import { currentUser, isAdmin, visibleHalaqat, visibleStudents } from '../session.js';
-import { esc, todayISO, fmtDate, dayName, daysText, addDays } from '../utils.js';
+import { esc, todayISO, fmtDate, dayName, daysText, addDays, timeRange } from '../utils.js';
 import { holidayOn } from '../stats.js';
 import { lastBackup } from './settings.js';
 import { periodName, genderGroup } from '../constants.js';
@@ -9,6 +9,7 @@ import { icon, empty } from '../ui.js';
 import { computeAlerts, alertsHtml } from './alerts.js';
 import { activeAnnouncements, todaysTeacherAbsences } from './org.js';
 import { prepFor } from './prep.js';
+import { timeState } from './live.js';
 
 const READ_KEY = 'madrasa.readAnn';
 
@@ -54,10 +55,11 @@ export async function homeView(el) {
         </div>
         <div class="count-badge"><b>${n}</b><small>طالب</small></div>
       </div>
-      <div class="hc-mid">${h.startTime ? `<span class="hc-time">${icon('clock')} ${esc(h.startTime)}–${esc(h.endTime || '')}</span> ` : ''}${attLine}</div>
+      <div class="hc-mid">${h.startTime ? `<span class="hc-time">${icon('clock')} ${timeRange(h)}</span> ` : ''}${attLine}</div>
       ${(prepIdx[h.id] || []).map((n) => `<a class="prep-line ${n.done ? 'done' : ''}" href="#/prep?h=${h.id}">${icon('book')} ${esc(n.text)}</a>`).join('')}
+      <a class="btn live-btn" href="#/live?h=${h.id}">${icon('play')} وضع الحلقة</a>
       <div class="btn-row">
-        <a class="btn" href="#/attendance?h=${h.id}">${icon('check')} الحضور</a>
+        <a class="btn secondary" href="#/attendance?h=${h.id}">${icon('check')} الحضور</a>
         <a class="btn secondary" href="#/recite?h=${h.id}">${icon('book')} التسميع</a>
       </div>
     </article>`;
@@ -96,6 +98,15 @@ export async function homeView(el) {
     ${!isAdmin() ? '<p class="muted small">يسجّل المدير الحضور والتسميع لهذه الحلقات، أو ينقلها إليك مؤقتًا.</p>' : '<a class="btn small ghost" href="#/org/tabsence">إدارة الغياب</a>'}</section>` : '';
   const annHtml = anns.map((a) => `<section class="card ann"><div class="ann-head"><b>${icon('megaphone')} ${esc(a.title)}</b><button type="button" class="icon-btn" data-read="${a.id}" aria-label="إخفاء">✕</button></div>
     <p>${esc(a.text).replace(/\n/g, '<br>')}</p><small class="muted">${esc(fmtDate(a.date, { day: 'numeric', month: 'long' }))}</small></section>`).join('');
+  // تذكير: حلقات حان وقتها اليوم ولم يُسجَّل حضورها
+  const late = hol ? [] : todays.map((h, i) => ({ h, att: atts[i], ts: timeState(h) }))
+    .filter((x) => !x.att && x.ts && x.ts.state !== 'before' && (isAdmin() || x.h.teacherId === u?.id));
+  const remindHtml = late.length ? `<section class="card remind">
+      <h3 class="card-title">${icon('bell')} ${late.length === 1 ? 'لم يُسجَّل حضور هذه الحلقة بعد' : `لم يُسجَّل حضور ${late.length} حلقات بعد`}</h3>
+      ${late.slice(0, 3).map((x) => `<div class="remind-row"><span><b>${esc(x.h.name)}</b><small>${timeRange(x.h)} · ${esc(x.ts.text)}${isAdmin() ? ` · ${esc(tName[x.h.teacherId] || '')}` : ''}</small></span>
+        <a class="btn small" href="#/live?h=${x.h.id}">${icon('play')} ابدأ</a></div>`).join('')}
+      ${late.length > 3 ? `<p class="muted small">و${late.length - 3} ${late.length - 3 === 1 ? 'حلقة أخرى' : 'حلقات أخرى'} — انظر بطاقات الحلقات أدناه.</p>` : ''}
+    </section>` : '';
   const backupDue = isAdmin() && students.length > 0 && (!lb || lb <= addDays(today, -7));
   el.innerHTML = `
     ${settings.demo ? `<div class="demo-note">${icon('info')} <span>بيانات تجريبية وهمية — <a href="#/settings">مسحها من الإعدادات</a></span></div>` : ''}
@@ -108,12 +119,13 @@ export async function homeView(el) {
       </div>
       ${stats}
     </section>
+    ${remindHtml}
     ${annHtml}
     ${tabsHtml}
     ${backupDue ? `<div class="backup-note">${icon('download')} <span>${lb ? `آخر نسخة احتياطية قبل أكثر من أسبوع (${esc(fmtDate(lb, { day: 'numeric', month: 'long' }))}).` : 'لم تُصدَّر أي نسخة احتياطية من هذا الجهاز بعد.'}</span> <a class="btn small" href="#/settings">نسخ الآن</a></div>` : ''}
     ${alerts}
     <h2 class="section-title">حلقات اليوم <small>(${dayName(wd)})</small></h2>
-    ${todays.length ? todays.map((h, i) => card(h, atts[i])).join('') : empty(isAdmin() ? 'لا توجد حلقات اليوم.' : 'ليست لديك حلقات اليوم.')}
+    ${todays.length ? todays.map((h, i) => card(h, atts[i])).join('') : empty(hol ? 'اليوم عطلة، لا حلقات.' : isAdmin() ? 'لا توجد حلقات اليوم.' : 'ليست لديك حلقات اليوم.', isAdmin() ? '<a class="btn ghost" href="#/timetable">عرض الجدول الأسبوعي</a>' : '', 'calendar')}
     ${
       others.length
         ? `<details class="card others"><summary>${isAdmin() ? 'بقية الحلقات' : 'حلقاتي الأخرى'} (${others.length})</summary>

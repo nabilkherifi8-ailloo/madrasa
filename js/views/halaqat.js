@@ -1,7 +1,7 @@
 // الحلقات (الأفواج): المدير يضيف ويعدّل، والمعلم يرى حلقاته
 import { db } from '../db.js';
 import { isAdmin, visibleHalaqat, perms } from '../session.js';
-import { esc, DAYS, daysText } from '../utils.js';
+import { esc, DAYS, daysText, timeRange } from '../utils.js';
 import { PERIODS, GENDERS, periodName, genderGroup } from '../constants.js';
 import { icon, toast, pageHead, empty, options, confirmBox } from '../ui.js';
 import { navigate } from '../app.js';
@@ -21,7 +21,7 @@ export async function halaqatView(el) {
         (h) => `<a class="list-item" href="${admin ? `#/halaqat/${h.id}` : `#/students?h=${h.id}`}">
           <span class="li-main"><b>${esc(h.name)}</b>
             <small>${esc(tName[h.teacherId] || 'بدون معلم')} · ${daysText(h.days)}</small>
-            <small>${periodName(h.period)}${h.startTime ? ` ${esc(h.startTime)}–${esc(h.endTime || '')}` : ''} · ${genderGroup(h.gender)}${h.level ? ` · ${esc(h.level)}` : ''}${h.ageGroup ? ` · ${esc(h.ageGroup)}` : ''}${room[h.roomId] ? ` · ${esc(room[h.roomId].name)}` : ''}</small></span>
+            <small>${periodName(h.period)}${h.startTime ? ` ${timeRange(h)}` : ''} · ${genderGroup(h.gender)}${h.level ? ` · ${esc(h.level)}` : ''}${h.ageGroup ? ` · ${esc(h.ageGroup)}` : ''}${room[h.roomId] ? ` · ${esc(room[h.roomId].name)}` : ''}</small></span>
           <span class="count-badge ${capOf(h, room) && (count[h.id] || 0) > capOf(h, room) ? 'over' : ''}"><b>${count[h.id] || 0}${capOf(h, room) ? `<small>/${capOf(h, room)}</small>` : ''}</b><small>طالب</small></span>
         </a>`
       )

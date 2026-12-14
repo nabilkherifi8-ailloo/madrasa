@@ -1,7 +1,7 @@
 // الوثائق الرسمية (شهادة تسجيل، شهادة مواظبة) وأرشيف الوثائق الصادرة برقم تسلسلي، وبطاقة الطالب
 import { db } from '../db.js';
 import { canSeeStudent, visibleHalaqat, visibleStudents } from '../session.js';
-import { esc, fmtDate, fmtShort, todayISO, addDays, normalizeAr, daysText } from '../utils.js';
+import { esc, fmtDate, fmtShort, todayISO, addDays, normalizeAr, daysText, timeRangeText } from '../utils.js';
 import { icon, toast, pageHead, empty, options } from '../ui.js';
 import { attendanceBy, attRate } from '../stats.js';
 import { periodName } from '../constants.js';
@@ -69,7 +69,7 @@ export async function docNewView(el, { query: q = {} }) {
   const c = attendanceBy(att).get(s.id);
   const data = {
     gender: s.gender, birthDate: s.birthDate || '', enrollDate: s.enrollDate || '', halaqaName: halaqa?.name || '',
-    schedule: halaqa ? `${daysText(halaqa.days)}، ${periodName(halaqa.period)}${halaqa.startTime ? ` ${halaqa.startTime}–${halaqa.endTime || ''}` : ''}` : '',
+    schedule: halaqa ? `${daysText(halaqa.days)}، ${periodName(halaqa.period)}${halaqa.startTime ? ` ${timeRangeText(halaqa)}` : ''}` : '',
     from, to, rate: attRate(c), sessions: att.length, purpose: q.purpose || '',
   };
   const preview = { type: t, studentName: s.fullName, serial: '————', date: todayISO(), data };
@@ -147,7 +147,7 @@ export async function idCardsView(el, { query: q = {} }) {
       <div class="idc-name">${esc(s.fullName)}</div>
       <div class="idc-row"><span>الحلقة</span><b>${esc(hh?.name || '')}</b></div>
       <div class="idc-row"><span>الأيام</span><b>${esc(hh ? daysText(hh.days) : '')}</b></div>
-      <div class="idc-row"><span>التوقيت</span><b>${esc(hh ? (hh.startTime ? `${hh.startTime}–${hh.endTime || ''}` : periodName(hh.period)) : '')}</b></div>
+      <div class="idc-row"><span>التوقيت</span><b>${esc(hh ? (hh.startTime ? timeRangeText(hh) : periodName(hh.period)) : '')}</b></div>
       <div class="idc-row"><span>الرقم</span><b dir="ltr">${esc(s.id.slice(-6).toUpperCase())}</b></div>
       <div class="idc-foot">العام الدراسي ${esc(q.y || yearLabel())}</div>
     </div>`;

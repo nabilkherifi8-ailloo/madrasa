@@ -82,7 +82,7 @@ export async function studentCardView(el, { params, query }) {
         </div>`
         )
         .join('')
-    : empty('لا يوجد تسميع مسجّل.');
+    : empty('لا يوجد تسميع مسجّل بعد.', s.status === 'active' ? `<a class="btn" href="#/recite?s=${s.id}">تسجيل أول تسميع</a>` : '');
 
   const examRows = exams.length
     ? exams
@@ -94,14 +94,14 @@ export async function studentCardView(el, { params, query }) {
         </a>`
         )
         .join('')
-    : empty('لا توجد اختبارات.');
+    : empty('لا توجد اختبارات بعد.', '', 'award');
 
   const attRows = attDocs.length
     ? attDocs
         .slice(0, 60)
         .map((a) => `<div class="rec-row"><div class="rec-main">${esc(fmtDate(a.date))}</div><span class="pill st-${a.records[s.id]}">${attName(a.records[s.id])}</span></div>`)
         .join('')
-    : empty('لا يوجد حضور مسجّل.');
+    : empty('لا يوجد حضور مسجّل بعد.', '', 'check');
 
   el.innerHTML = `${pageHead('بطاقة الطالب', { back: '#/students', actions: `<a class="icon-btn" href="#/students/${s.id}/edit" aria-label="تعديل">${icon('edit')}</a>` })}
     <section class="profile-hero">
