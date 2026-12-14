@@ -12,6 +12,14 @@ import { prepFor } from './prep.js';
 
 const READ_KEY = 'madrasa.readAnn';
 
+/** التاريخ الهجري (تقويم أم القرى) إن كان المتصفح يدعمه */
+function hijri(iso) {
+  try {
+    const [y, m, d] = iso.split('-').map(Number);
+    return new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura-nu-latn', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(y, m - 1, d));
+  } catch { return ''; }
+}
+
 export async function homeView(el) {
   const u = currentUser();
   const today = todayISO();
@@ -46,7 +54,7 @@ export async function homeView(el) {
         </div>
         <div class="count-badge"><b>${n}</b><small>طالب</small></div>
       </div>
-      <div class="hc-mid">${attLine}</div>
+      <div class="hc-mid">${h.startTime ? `<span class="hc-time">${icon('clock')} ${esc(h.startTime)}–${esc(h.endTime || '')}</span> ` : ''}${attLine}</div>
       ${(prepIdx[h.id] || []).map((n) => `<a class="prep-line ${n.done ? 'done' : ''}" href="#/prep?h=${h.id}">${icon('book')} ${esc(n.text)}</a>`).join('')}
       <div class="btn-row">
         <a class="btn" href="#/attendance?h=${h.id}">${icon('check')} الحضور</a>
@@ -60,12 +68,12 @@ export async function homeView(el) {
     const [allStudents, allTeachers] = [await db.listStudents(), teachers];
     const act = allStudents.filter((s) => s.status === 'active').length;
     const takenToday = atts.filter(Boolean).length;
-    stats = `<section class="stats">
-      <a class="stat" href="#/students"><b>${act}</b><small>طالب نشط</small></a>
-      <a class="stat" href="#/halaqat"><b>${halaqat.length}</b><small>حلقة</small></a>
-      <a class="stat" href="#/teachers"><b>${allTeachers.length}</b><small>معلم</small></a>
-      <div class="stat"><b>${takenToday}/${todays.length}</b><small>حضور اليوم</small></div>
-    </section>`;
+    stats = `<div class="hero-stats">
+      <a href="#/students"><b>${act}</b><small>طالب نشط</small></a>
+      <a href="#/halaqat"><b>${halaqat.length}</b><small>حلقة</small></a>
+      <a href="#/teachers"><b>${allTeachers.length}</b><small>معلم</small></a>
+      <div><b>${takenToday}/${todays.length}</b><small>حضور اليوم</small></div>
+    </div>`;
   }
 
   const others = halaqat.filter((h) => !todays.includes(h));
@@ -86,18 +94,21 @@ export async function homeView(el) {
       return `<div class="small"><b>${esc(tName[a.teacherId] || '—')}</b>${hs.length ? ` — ${hs.map((h) => esc(h.name)).join('، ')}` : ''} · ${a.substituteId ? `البديل: ${esc(tName[a.substituteId] || '')}` : '<span class="warn-text">دون بديل</span>'}</div>`;
     }).join('')}
     ${!isAdmin() ? '<p class="muted small">يسجّل المدير الحضور والتسميع لهذه الحلقات، أو ينقلها إليك مؤقتًا.</p>' : '<a class="btn small ghost" href="#/org/tabsence">إدارة الغياب</a>'}</section>` : '';
-  const annHtml = anns.map((a) => `<section class="card ann"><div class="ann-head"><b>${icon('layers')} ${esc(a.title)}</b><button type="button" class="icon-btn" data-read="${a.id}" aria-label="إخفاء">✕</button></div>
+  const annHtml = anns.map((a) => `<section class="card ann"><div class="ann-head"><b>${icon('megaphone')} ${esc(a.title)}</b><button type="button" class="icon-btn" data-read="${a.id}" aria-label="إخفاء">✕</button></div>
     <p>${esc(a.text).replace(/\n/g, '<br>')}</p><small class="muted">${esc(fmtDate(a.date, { day: 'numeric', month: 'long' }))}</small></section>`).join('');
   const backupDue = isAdmin() && students.length > 0 && (!lb || lb <= addDays(today, -7));
   el.innerHTML = `
-    ${settings.demo ? `<div class="demo-note">${icon('layers')} بيانات تجريبية وهمية للتجربة. يمكن مسحها من <a href="#/settings">الإعدادات</a>.</div>` : ''}
-    <section class="hello">
-      <div class="muted">السلام عليكم، ${esc(u?.name || '')}</div>
+    ${settings.demo ? `<div class="demo-note">${icon('info')} <span>بيانات تجريبية وهمية — <a href="#/settings">مسحها من الإعدادات</a></span></div>` : ''}
+    <section class="hero">
+      <div class="hero-greet">السلام عليكم، ${esc(u?.name || '')}</div>
       <h1>${esc(fmtDate(today))}</h1>
+      <div class="hero-meta">
+        ${hijri(today) ? `<span class="hero-chip">${icon('calendar')} ${esc(hijri(today))}</span>` : ''}
+        ${hol ? `<span class="hero-chip gold">${icon('star')} عطلة: ${esc(hol.name)}</span>` : `<span class="hero-chip">${icon('layers')} ${todays.length} ${todays.length === 1 ? 'حلقة' : 'حلقات'} اليوم</span>`}
+      </div>
+      ${stats}
     </section>
-    ${hol ? `<div class="holiday-note">${icon('clock')} اليوم عطلة: <b>${esc(hol.name)}</b></div>` : ''}
     ${annHtml}
-    ${stats}
     ${tabsHtml}
     ${backupDue ? `<div class="backup-note">${icon('download')} <span>${lb ? `آخر نسخة احتياطية قبل أكثر من أسبوع (${esc(fmtDate(lb, { day: 'numeric', month: 'long' }))}).` : 'لم تُصدَّر أي نسخة احتياطية من هذا الجهاز بعد.'}</span> <a class="btn small" href="#/settings">نسخ الآن</a></div>` : ''}
     ${alerts}

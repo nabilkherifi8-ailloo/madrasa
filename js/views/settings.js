@@ -8,7 +8,7 @@ import { seedDemo } from '../seed.js';
 import { readRows, mapRows, templateCSV, COLUMNS } from '../importer.js';
 import { genderName } from '../constants.js';
 
-export const APP_VERSION = '0.5.0';
+export const APP_VERSION = '0.6.0';
 export const BACKUP_KEY = 'madrasa.lastBackup';
 export const lastBackup = () => localStorage.getItem(BACKUP_KEY) || '';
 

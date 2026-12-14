@@ -376,8 +376,8 @@ async function monthly(box, q, halaqatAll) {
       <h3>سجل التسميع</h3>
       ${mRecs.length ? `<table class="tbl rp-tbl"><thead><tr><th>التاريخ</th><th>النوع</th><th>من</th><th>إلى</th><th>التقدير</th></tr></thead><tbody>
         ${mRecs.map((r) => `<tr><td>${esc(fmtDate(r.date, { day: 'numeric', month: 'numeric' }))}</td><td>${recTypeName(r.type)}</td>
-          <td><span class="pos-tag">${shortPos(r.from)}</span><small class="d-block">${esc(nameOf(r.from))}</small></td>
-          <td><span class="pos-tag">${shortPos(r.to)}</span><small class="d-block">${esc(nameOf(r.to))}</small></td>
+          <td><span class="pos-tag">${shortPos(r.from)}</span><small class="d-block q-text">${esc(nameOf(r.from))}</small></td>
+          <td><span class="pos-tag">${shortPos(r.to)}</span><small class="d-block q-text">${esc(nameOf(r.to))}</small></td>
           <td>${gradeName(r.grade)}${r.mark ? ` (${r.mark})` : ''}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">لا توجد تسميعات مسجّلة هذا الشهر.</p>'}
       ${ex.length ? `<h3>الاختبارات</h3><ul>${ex.map((e) => `<li>${esc(fmtShort(e.date))}: اختبار ${e.hizbs?.length ? `الأحزاب ${esc(e.hizbs.join('، '))}` : ''} — ${e.result === 'pass' ? 'ناجح' : 'يعيد'} (${esc(e.mark)}/${esc(e.maxMark || maxMark)})</li>`).join('')}</ul>` : ''}
       <h3>ملاحظة المعلم</h3>

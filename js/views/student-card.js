@@ -104,27 +104,23 @@ export async function studentCardView(el, { params, query }) {
     : empty('لا يوجد حضور مسجّل.');
 
   el.innerHTML = `${pageHead('بطاقة الطالب', { back: '#/students', actions: `<a class="icon-btn" href="#/students/${s.id}/edit" aria-label="تعديل">${icon('edit')}</a>` })}
-    <section class="card profile">
+    <section class="profile-hero">
       <div class="profile-top">
         <span class="avatar big ${s.gender === 'f' ? 'f' : ''}">${esc(s.fullName.slice(0, 1))}</span>
-        <div>
+        <div class="grow">
           <h2>${esc(s.fullName)}</h2>
-          <div class="muted small">${esc(halaqa?.name || 'بدون حلقة')} · ${genderName(s.gender)}${age != null ? ` · ${age} سنة` : ''}</div>
-          ${s.status !== 'active' ? `<span class="pill warn">${statusName(s.status)}</span>` : ''}
+          <div class="ph-sub">${esc(halaqa?.name || 'بدون حلقة')} · ${genderName(s.gender)}${age != null ? ` · ${age} سنة` : ''}</div>
+          <div class="ph-chips">
+            <span class="ph-chip">${icon('book')} ${sum.percent}% من القرآن</span>
+            ${s.status !== 'active' ? `<span class="ph-chip warn">${statusName(s.status)}</span>` : ''}
+          </div>
         </div>
       </div>
-      <div class="btn-row">
-        <a class="btn" href="#/recite?s=${s.id}">${icon('book')} تسميع</a>
-        <a class="btn secondary" href="#/exams/new?s=${s.id}">${icon('award')} اختبار</a>
-      </div>
-      <div class="btn-row">
-        <a class="btn ghost small" href="#/reports?r=monthly&h=${s.halaqaId}&s=${s.id}">${icon('chart')} التقرير الشهري</a>
-        <a class="btn ghost small" href="#/certificate/${s.id}">${icon('award')} شهادة</a>
-      </div>
-      <div class="btn-row wrap">
-        <a class="btn ghost small" href="#/doc/new?s=${s.id}&t=enroll">شهادة تسجيل</a>
-        <a class="btn ghost small" href="#/doc/new?s=${s.id}&t=attend">شهادة مواظبة</a>
-        <a class="btn ghost small" href="#/idcards?s=${s.id}">بطاقة الطالب</a>
+      <div class="ph-actions">
+        <a class="ph-act" href="#/recite?s=${s.id}">${icon('book')}<span>تسميع</span></a>
+        <a class="ph-act" href="#/exams/new?s=${s.id}">${icon('award')}<span>اختبار</span></a>
+        <a class="ph-act" href="#/reports?r=monthly&h=${s.halaqaId}&s=${s.id}">${icon('chart')}<span>التقرير الشهري</span></a>
+        <button class="ph-act" type="button" id="docsBtn">${icon('file')}<span>الوثائق</span></button>
       </div>
     </section>
 
@@ -207,6 +203,15 @@ export async function studentCardView(el, { params, query }) {
       </dl>
     </section>`;
 
+  el.querySelector('#docsBtn').onclick = () => {
+    const it = (href, ic, t, sub) => `<a class="list-item" href="${href}" data-close><span class="avatar soft">${icon(ic)}</span><span class="li-main"><b>${t}</b><small>${sub}</small></span>${icon('back', 'flip')}</a>`;
+    openSheet(`<h2>الوثائق</h2><p class="muted small">${esc(s.fullName)}</p><div class="list">
+      ${it(`#/certificate/${s.id}`, 'award', 'شهادة تقدير', 'عند إتمام كل 5 أحزاب أو الختمة')}
+      ${it(`#/doc/new?s=${s.id}&t=enroll`, 'file', 'شهادة تسجيل', 'تثبت أنه مسجّل في المدرسة')}
+      ${it(`#/doc/new?s=${s.id}&t=attend`, 'file', 'شهادة مواظبة', 'نسبة الحضور في فترة تختارها')}
+      ${it(`#/idcards?s=${s.id}`, 'idcard', 'بطاقة الطالب', 'للطباعة بمقاس البطاقة البنكية')}
+    </div>`);
+  };
   el.querySelector('#tabs').onclick = (e) => {
     const b = e.target.closest('button'); if (!b) return;
     el.querySelectorAll('#tabs button').forEach((x) => x.classList.toggle('on', x === b));
@@ -224,7 +229,7 @@ export async function studentCardView(el, { params, query }) {
       const isPrior = !last && prior.has(idx(h, t));
       rows.push(`<div class="thumun-row ${ok ? 'ok' : ''}">
         <span>${ok ? icon('check') : '<span class="dot"></span>'}</span>
-        <span class="grow"><b class="t-no">${t}</b> ${esc(thumunName(h, t) || `الثمن ${t}`)}<small class="muted t-ref">${esc(thumunRef(h, t))}${needsVerify(h, t) ? ' · للمراجعة' : ''}</small></span>
+        <span class="grow"><b class="t-no">${t}</b> <span class="q-text">${esc(thumunName(h, t) || `الثمن ${t}`)}</span><small class="muted t-ref">${esc(thumunRef(h, t))}${needsVerify(h, t) ? ' · للمراجعة' : ''}</small></span>
         <small class="muted">${last ? fmtShort(last.date) : isPrior ? 'محفوظ سابق' : ''}</small></div>`);
     }
     openSheet(`<h2>${hizbLabel(h)}</h2><div class="muted small">${sum.counts[h - 1]} من 8 أثمان محفوظة</div><div class="list">${rows.join('')}</div>
