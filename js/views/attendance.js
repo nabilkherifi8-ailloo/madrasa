@@ -2,7 +2,7 @@
 import { db } from '../db.js';
 import { currentUser, visibleHalaqat } from '../session.js';
 import { esc, todayISO, fmtDate, waLink, parseISO } from '../utils.js';
-import { ATT, attName, nextAtt, periodName } from '../constants.js';
+import { ATT, attName, nextAtt, periodName, BEHAVIOR, behaviorName, nextBehavior } from '../constants.js';
 import { icon, toast, pageHead, empty, options } from '../ui.js';
 import { navigate } from '../app.js';
 import { absenceMessage } from './messages.js';
@@ -42,6 +42,8 @@ export async function attendanceView(el, { query }) {
   const students = allStudents.filter((s) => s.status === 'active' || (existing && s.id in existing.records));
   const records = {};
   students.forEach((s) => (records[s.id] = existing?.records?.[s.id] || 'present'));
+  const behavior = { ...(existing?.behavior || {}) };
+  let mode = 'att'; // att | beh
   const markDirty = () => {
     const line = el.querySelector('.state-line');
     if (line) line.innerHTML = '<b class="warn-text">تعديلات غير محفوظة — اضغط «حفظ الحضور»</b>';
@@ -67,9 +69,11 @@ export async function attendanceView(el, { query }) {
     const wa = st === 'absent' && existing?.records?.[s.id] === 'absent' && s.guardianPhone
       ? `<a class="wa-mini" href="${esc(waLink(s.guardianPhone, absenceMessage(s, halaqa, date, settings)))}" target="_blank" rel="noopener" data-stop aria-label="مراسلة الولي">${icon('whatsapp')}</a>`
       : '';
-    return `<button class="att-row st-${st}" data-id="${s.id}" type="button">
+    const bh = behavior[s.id];
+    return `<button class="att-row st-${st} ${mode === 'beh' ? 'beh-mode' : ''}" data-id="${s.id}" type="button">
       <span class="att-name">${esc(s.fullName)}</span>
       ${wa}
+      ${bh ? `<span class="beh-badge b-${bh}" title="${behaviorName(bh)}">${BEHAVIOR.find((b) => b.v === bh).short} ${mode === 'beh' ? behaviorName(bh) : ''}</span>` : mode === 'beh' ? '<span class="beh-badge">— السلوك</span>' : ''}
       <span class="att-status">${attName(st)}</span>
     </button>`;
   };
@@ -97,7 +101,8 @@ export async function attendanceView(el, { query }) {
         <div class="state-line">${existing ? `${icon('check')} محفوظ${existing.updatedBy || existing.takenBy ? ` — سجّله ${esc(tName(existing.updatedBy || existing.takenBy))}` : ''} · يمكنك التعديل ثم الحفظ` : 'لم يُحفظ بعد'}</div>
       </div>
       ${absentBox}
-      <p class="hint">انقر على اسم الطالب لتبديل الحالة: حاضر ← غائب ← غائب بعذر ← متأخر</p>
+      <div class="seg-pref mode-seg" id="modeSeg"><button type="button" data-v="att" class="${mode === 'att' ? 'on' : ''}">الحضور</button><button type="button" data-v="beh" class="${mode === 'beh' ? 'on' : ''}">السلوك والمواظبة</button></div>
+      <p class="hint">${mode === 'att' ? 'انقر على اسم الطالب لتبديل الحالة: حاضر ← غائب ← غائب بعذر ← متأخر' : 'انقر لتبديل السلوك: ممتاز ← حسن ← يحتاج متابعة ← بدون (اختياري)'}</p>
       ${students.length ? `<div class="att-list" id="attList">${students.map(rowHtml).join('')}</div>` : empty('لا يوجد طلاب نشطون في هذه الحلقة.', `<a class="btn" href="#/students/new?h=${halaqa.id}">إضافة طالب</a>`)}
       <div class="sticky-actions">
         <button class="btn ghost" id="allPresent" type="button">الكل حاضر</button>
@@ -115,7 +120,8 @@ export async function attendanceView(el, { query }) {
       const b = e.target.closest('.att-row');
       if (!b) return;
       const sid = b.dataset.id;
-      records[sid] = nextAtt(records[sid]);
+      if (mode === 'beh') behavior[sid] = nextBehavior(behavior[sid]);
+      else records[sid] = nextAtt(records[sid]);
       markDirty();
       const s = students.find((x) => x.id === sid);
       b.outerHTML = rowHtml(s);
@@ -127,9 +133,24 @@ export async function attendanceView(el, { query }) {
       el.querySelector('#attList').innerHTML = students.map(rowHtml).join('');
       el.querySelector('#sum').innerHTML = summary();
     };
+    el.querySelector('#modeSeg').onclick = (e) => {
+      const b = e.target.closest('button'); if (!b) return;
+      mode = b.dataset.v;
+      el.querySelectorAll('#modeSeg button').forEach((x) => x.classList.toggle('on', x === b));
+      el.querySelector('.hint').textContent = mode === 'att' ? 'انقر على اسم الطالب لتبديل الحالة: حاضر ← غائب ← غائب بعذر ← متأخر' : 'انقر لتبديل السلوك: ممتاز ← حسن ← يحتاج متابعة ← بدون (اختياري)';
+      const list = el.querySelector('#attList');
+      if (list) list.innerHTML = students.map(rowHtml).join('');
+    };
     el.querySelector('#saveAtt').onclick = async () => {
-      await db.saveAttendance({ halaqaId: halaqa.id, date, records: { ...records }, takenBy: currentUser()?.id });
-      toast('تم حفظ الحضور ✔');
+      const before = existing ? { ...existing } : null;
+      const beh = Object.fromEntries(Object.entries(behavior).filter(([, v]) => v));
+      const saved = await db.saveAttendance({ halaqaId: halaqa.id, date, records: { ...records }, behavior: beh, takenBy: currentUser()?.id });
+      toast('تم حفظ الحضور ✔', 'ok', {
+        undo: async () => {
+          await db.restore('attendance', before, saved.id);
+          navigate(`#/attendance?h=${halaqa.id}&d=${date}`, { replace: true });
+        },
+      });
       navigate(`#/attendance?h=${halaqa.id}&d=${date}`, { replace: true });
     };
   };

@@ -207,7 +207,7 @@ export function startSync(db, me, { onError, onSynced } = {}) {
       });
     });
 
-  const DATA = ['students', 'attendance', 'recitations', 'exams'];
+  const DATA = ['students', 'attendance', 'recitations', 'exams', 'hnotes', 'docs'];
   let halaqaSet = new Set();
 
   async function refreshTeacherScopes() {
@@ -231,9 +231,9 @@ export function startSync(db, me, { onError, onSynced } = {}) {
   });
 
   const ready = (async () => {
-    await Promise.all([settingsReady, listen('teachers', 'teachers', collection(fs, 'teachers'))]);
+    await Promise.all([settingsReady, listen('teachers', 'teachers', collection(fs, 'teachers')), listen('school', 'school', collection(fs, 'school'))]);
     if (me.role === 'admin') {
-      await Promise.all(['halaqat', ...DATA].map((c) => listen(c, c, collection(fs, c))));
+      await Promise.all(['halaqat', 'office', ...DATA].map((c) => listen(c, c, collection(fs, c))));
     } else {
       await listen(`halaqat:${me.uid}`, 'halaqat', query(collection(fs, 'halaqat'), where('teacherId', '==', me.uid)));
       await refreshTeacherScopes();

@@ -102,9 +102,24 @@ export async function seedDemo() {
       enrollDate: addDays(today, -int(40, 900)),
       status: R() < 0.94 ? 'active' : 'inactive',
       monthlyGoal: R() < 0.5 ? pick([4, 8, 8, 16]) : 0,
+      weeklyGoal: R() < 0.3 ? pick([1, 2, 2, 4]) : 0,
       notes: '',
     });
+    const st = students[students.length - 1];
+    if (st.status === 'inactive') Object.assign(st, { leftAt: addDays(today, -int(3, 120)), leaveReason: pick(['moved', 'school', 'family', 'unknown', 'other-school']) });
+    else if (i % 97 === 5) Object.assign(st, { status: 'graduated', graduatedAt: addDays(today, -int(10, 300)) });
   }
+
+  // القاعات وأوقات الحلقات وسعتها
+  const ROOMS = ['القاعة الكبرى', 'قاعة 1', 'قاعة 2', 'قاعة 3', 'قاعة 4', 'المصلى', 'قاعة الأخوات 1', 'قاعة الأخوات 2'];
+  const rooms = ROOMS.map((name, i) => ({ id: id('r'), kind: 'room', name, capacity: i === 0 ? 40 : i === 5 ? 60 : 25 }));
+  halaqat.forEach((h, i) => {
+    h.roomId = rooms[h.gender === 'f' ? 6 + (i % 2) : i % 6].id;
+    const st = h.period === 'morning' ? ['08:00', '09:30'][i % 2] : ['15:30', '17:00'][i % 2];
+    h.startTime = st;
+    h.endTime = `${String(Number(st.slice(0, 2)) + 1).padStart(2, "0")}${st.slice(2)}`;
+    h.capacity = 25;
+  });
 
   // ترتيب الحفظ حسب اتجاه الحلقة
   const order = (desc, k) => (desc ? idx(HIZBS - Math.floor(k / THUMUNS), (k % THUMUNS) + 1) : k);
@@ -119,6 +134,7 @@ export async function seedDemo() {
   const recitations = [];
   const attendance = [];
   const exams = [];
+  const behavior = {};
   const progress = new Map(); // studentId -> عدد الأثمان المحفوظة بالترتيب
 
   const pushRec = (s, h, date, type, k0, k1, grade) => {
@@ -170,6 +186,8 @@ export async function seedDemo() {
         const st = x < 0.82 ? 'present' : x < 0.9 ? 'absent' : x < 0.95 ? 'excused' : 'late';
         records[s.id] = st;
         if (st !== 'present' && st !== 'late') continue;
+        const bx = R();
+        if (bx < 0.12) (behavior[h.id + date] ||= {})[s.id] = bx < 0.05 ? 'excellent' : bx < 0.1 ? 'good' : 'weak';
         const P = progress.get(s.id);
         const y = R();
         if (y < 0.6 && P < 478) {
@@ -184,7 +202,7 @@ export async function seedDemo() {
           pushRec(s, h, date, 'review', a, b, gradeFor());
         }
       }
-      attendance.push({ id: `${h.id}_${date}`, halaqaId: h.id, date, records, studentIds: Object.keys(records), takenBy: h.teacherId });
+      attendance.push({ id: `${h.id}_${date}`, halaqaId: h.id, date, records, studentIds: Object.keys(records), takenBy: h.teacherId, behavior: behavior[h.id + date] || {} });
     }
   }
 
@@ -206,6 +224,42 @@ export async function seedDemo() {
     }
   }
 
+  // أخطاء التسميع (للتسميعات الضعيفة)
+  const MIST = ['forget', 'tashabuh', 'tajweed', 'harakat', 'waqf', 'hesitation'];
+  for (const r of recitations) {
+    if (['fair', 'retake'].includes(r.grade) || R() < 0.08) r.mistakes = [...new Set([pick(MIST), ...(R() < 0.4 ? [pick(MIST)] : [])])];
+  }
+
+  // شؤون المدرسة: سنة دراسية، فصول، مناسبات، إعلان، موعد اختبار، نشاط، غياب معلم، قائمة انتظار
+  const y0 = Number(today.slice(5, 7)) >= 9 ? Number(today.slice(0, 4)) : Number(today.slice(0, 4)) - 1;
+  const school = [
+    ...rooms,
+    { id: id('y'), kind: 'year', name: `${y0 - 1}/${y0}`, from: `${y0 - 1}-09-01`, to: `${y0}-06-30`, current: false },
+    { id: id('y'), kind: 'year', name: `${y0}/${y0 + 1}`, from: `${y0}-09-01`, to: `${y0 + 1}-06-30`, current: true },
+    { id: id('m'), kind: 'term', name: 'الفصل الأول', from: `${y0}-09-07`, to: `${y0}-12-18` },
+    { id: id('m'), kind: 'term', name: 'الفصل الثاني', from: `${y0 + 1}-01-04`, to: `${y0 + 1}-03-19` },
+    { id: id('v'), kind: 'event', title: 'اجتماع أولياء الأمور', date: addDays(today, 5), note: 'بعد صلاة العصر' },
+    { id: id('v'), kind: 'event', title: 'حفل تكريم الحفظة', date: addDays(today, 18), note: '' },
+    { id: id('a'), kind: 'announcement', title: 'اجتماع المعلمين', text: 'اجتماع المعلمين يوم الخميس بعد صلاة العصر لمناقشة الاختبارات الفصلية.', date: today, until: addDays(today, 6) },
+    { id: id('x'), kind: 'examSession', title: 'اختبارات الأحزاب الشهرية', date: addDays(today, 10) },
+  ];
+  const actStudents = students.filter((s) => s.status === 'active' && s.halaqaId === halaqat[0].id).slice(0, 8);
+  school.push({
+    id: id('c'), kind: 'activity', title: 'رحلة إلى الحديقة', date: addDays(today, 12), place: 'حديقة المدينة', needConsent: true,
+    note: 'الانطلاق الساعة 8 صباحًا من المدرسة.',
+    participants: Object.fromEntries(actStudents.map((s, i) => [s.id, i < 4 ? 'yes' : i < 6 ? 'pending' : 'no'])),
+  });
+  const absent = halaqat[2].teacherId;
+  school.push({ id: id('b'), kind: 'tabsence', teacherId: absent, date: today, reason: 'sick', substituteId: halaqat[3].teacherId, note: '',
+    halaqat: halaqat.filter((h) => h.teacherId === absent).map((h) => ({ id: h.id, name: h.name, days: h.days })) });
+  const office = [0, 1, 2, 3].map((i) => {
+    const f = i % 2 === 1;
+    const nm = uniqueName(f ? FEMALE : MALE);
+    return { id: id('w'), kind: 'waitlist', fullName: nm, gender: f ? 'f' : 'm', birthDate: toISO(new Date(new Date().getFullYear() - int(7, 12), int(0, 11), int(1, 28))),
+      guardianName: `${pick(MALE)} ${nm.split(' ').slice(-1)[0]}`, guardianPhone: phone(), date: addDays(today, -int(2, 40)), note: '' };
+  });
+  const hnotes = halaqat.slice(0, 6).map((h) => ({ id: id('p'), kind: 'prep', halaqaId: h.id, date: today, text: 'مراجعة جماعية لآخر حزب، ثم تسميع الحفظ الجديد للمتأخرين.', done: false }));
+
   const clean = (list) => list.map(({ _female, _desc, ...rest }) => rest);
   await db.bulkLoad(
     {
@@ -215,7 +269,10 @@ export async function seedDemo() {
       attendance,
       recitations,
       exams,
+      school,
+      office,
+      hnotes,
     },
-    { schoolName: 'مدرسة النور القرآنية (تجريبي)', maxMark, demo: true }
+    { schoolName: 'مدرسة النور القرآنية (تجريبي)', maxMark, demo: true, directorName: 'مدير تجريبي', address: 'عنوان تجريبي', reviewCycleDays: 30, examEvery: 5 }
   );
 }

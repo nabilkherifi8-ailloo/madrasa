@@ -81,6 +81,34 @@ service cloud.firestore {
         || (teaches(resource.data.halaqaId) && request.resource.data.halaqaId == resource.data.halaqaId));
     }
 
+    // بيانات المدرسة العامة (إعلانات، تقويم، قاعات، أنشطة، غياب المعلمين، السنوات، مواعيد الاختبارات)
+    match /school/{id} {
+      allow read: if isActive();
+      allow create, update: if isAdmin() && stamped();
+    }
+
+    // بيانات إدارية للمدير وحده (قائمة انتظار التسجيل)
+    match /office/{id} {
+      allow read: if isAdmin();
+      allow create, update: if isAdmin() && stamped();
+    }
+
+    // دفتر تحضير الحلقة
+    match /hnotes/{id} {
+      allow read: if canHalaqa(resource.data.halaqaId);
+      allow create: if canHalaqa(request.resource.data.halaqaId) && stamped();
+      allow update: if stamped() && canHalaqa(resource.data.halaqaId)
+        && request.resource.data.halaqaId == resource.data.halaqaId;
+    }
+
+    // أرشيف الوثائق الصادرة: لا يُعدَّل رقمها ولا نوعها بعد الإصدار
+    match /docs/{id} {
+      allow read: if canHalaqa(resource.data.halaqaId);
+      allow create: if canHalaqa(request.resource.data.halaqaId) && stamped();
+      allow update: if stamped() && isAdmin()
+        && request.resource.data.serial == resource.data.serial;
+    }
+
     match /exams/{id} {
       allow read: if canHalaqa(resource.data.halaqaId);
       allow create: if canHalaqa(request.resource.data.halaqaId) && stamped();

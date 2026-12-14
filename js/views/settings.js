@@ -8,7 +8,7 @@ import { seedDemo } from '../seed.js';
 import { readRows, mapRows, templateCSV, COLUMNS } from '../importer.js';
 import { genderName } from '../constants.js';
 
-export const APP_VERSION = '0.4.0';
+export const APP_VERSION = '0.5.0';
 export const BACKUP_KEY = 'madrasa.lastBackup';
 export const lastBackup = () => localStorage.getItem(BACKUP_KEY) || '';
 
@@ -26,6 +26,14 @@ export async function settingsView(el) {
       <label class="field"><span>اسم المدرسة</span><input name="schoolName" required value="${esc(s.schoolName)}"></label>
       <label class="field"><span>الحد الأقصى للعلامة</span><input name="maxMark" type="number" min="1" max="1000" step="1" required value="${esc(s.maxMark)}" inputmode="numeric">
         <small class="muted">يُطبَّق على التسميع والاختبارات الجديدة. السجلات القديمة تحتفظ بحدّها الأصلي.</small></label>
+      <div class="field-row">
+        <label class="field grow"><span>دورة المراجعة (يوم)</span><input name="reviewCycleDays" type="number" min="7" max="365" value="${esc(s.reviewCycleDays || 30)}" inputmode="numeric"></label>
+        <label class="field grow"><span>الاختبار كل (حزب)</span><input name="examEvery" type="number" min="1" max="60" value="${esc(s.examEvery || 5)}" inputmode="numeric"></label>
+      </div>
+      <small class="muted">دورة المراجعة: الحزب الذي لم يُراجَع خلالها يظهر «متأخرًا». الاختبار: يصبح الطالب مؤهَّلًا بعد حفظ هذا العدد من الأحزاب غير المختبَرة.</small>
+      <label class="field"><span>اسم المدير (للوثائق الرسمية)</span><input name="directorName" maxlength="80" value="${esc(s.directorName || '')}"></label>
+      <label class="field"><span>العنوان (للوثائق الرسمية)</span><input name="address" maxlength="120" value="${esc(s.address || '')}"></label>
+      <label class="field"><span>الجهة المشرفة</span><input name="supervisor" maxlength="120" value="${esc(s.supervisor || '')}" placeholder="مثال: مديرية الشؤون الدينية"></label>
       <div class="form-actions"><button class="btn grow" type="submit">${icon('check')} حفظ</button></div>
     </form>
 
@@ -86,7 +94,12 @@ export async function settingsView(el) {
     const fd = Object.fromEntries(new FormData(e.target));
     const maxMark = Number(fd.maxMark);
     if (!(maxMark > 0)) return toast('الحد الأقصى غير صالح', 'err');
-    await db.saveSettings({ ...s, schoolName: fd.schoolName.trim(), maxMark });
+    const num = (v, d, lo, hi) => { const n = Math.round(Number(v)); return n >= lo && n <= hi ? n : d; };
+    await db.saveSettings({
+      ...s, schoolName: fd.schoolName.trim(), maxMark,
+      reviewCycleDays: num(fd.reviewCycleDays, 30, 7, 365), examEvery: num(fd.examEvery, 5, 1, 60),
+      directorName: fd.directorName.trim(), address: fd.address.trim(), supervisor: fd.supervisor.trim(),
+    });
     toast('تم حفظ الإعدادات ✔');
   };
 

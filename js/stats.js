@@ -30,9 +30,20 @@ export function monthName(ym) {
   return new Intl.DateTimeFormat('ar-DZ', { month: 'long', year: 'numeric' }).format(new Date(y, m - 1, 1));
 }
 
+// السنوات الدراسية (من شؤون المدرسة) تظهر فتراتٍ جاهزة في التقارير
+let YEARS = [];
+export function setYears(list = []) { YEARS = [...list].sort((a, b) => (b.from || '').localeCompare(a.from || '')); }
+export const getYears = () => YEARS;
+export const currentYear = () => YEARS.find((y) => y.current) || null;
+export const yearPresets = () => YEARS.map((y) => ({ v: `y:${y.id}`, n: `السنة ${y.name}${y.current ? ' (الحالية)' : ''}` }));
+
 /** يحوّل اختيار الفترة إلى تاريخَي بداية ونهاية */
 export function resolvePeriod({ p = 'month', from, to } = {}) {
   const today = todayISO();
+  if (String(p).startsWith('y:')) {
+    const y = YEARS.find((x) => `y:${x.id}` === p);
+    if (y) return { p, from: y.from, to: y.to < today ? y.to : today, year: y };
+  }
   switch (p) {
     case 'week': return { p, from: addDays(today, -6), to: today };
     case 'last-month': return { p, ...monthRange(prevMonth()) };
@@ -113,4 +124,95 @@ export function milestones(totalThumuns) {
 /** العطلة التي يقع فيها التاريخ (إن وُجدت) — settings.holidays = [{ id, name, from, to }] */
 export function holidayOn(settings, date) {
   return (settings?.holidays || []).find((h) => h.from <= date && date <= (h.to || h.from)) || null;
+}
+
+// ---------------------------------------------------------------- المراجعة
+/**
+ * حالة مراجعة الأحزاب المحفوظة: آخر مرة سُمِّع فيها كل حزب (حفظًا أو مراجعةً بتقدير غير «يُعاد»).
+ * تُرجع قائمة مرتّبة من الأقدم: [{ hizb, last, days }] — last فارغ إن لم يُسمَّع قط (محفوظ سابق).
+ */
+export function reviewState(memSet, recs, today = todayISO()) {
+  const memHizbs = new Set([...memSet].map((i) => Math.floor(i / 8) + 1));
+  const last = new Map();
+  for (const r of recs) {
+    if (r.grade === 'retake') continue;
+    for (const i of rangeThumuns(r.from, r.to)) {
+      const h = Math.floor(i / 8) + 1;
+      if (!last.has(h) || last.get(h) < r.date) last.set(h, r.date);
+    }
+  }
+  const t = parseISO(today);
+  return [...memHizbs].map((h) => {
+    const d = last.get(h) || '';
+    return { hizb: h, last: d, days: d ? Math.round((t - parseISO(d)) / 86400000) : Infinity };
+  }).sort((a, b) => b.days - a.days || a.hizb - b.hizb);
+}
+
+/** بداية الأسبوع الدراسي (السبت) */
+export function weekStart(iso = todayISO()) {
+  const d = parseISO(iso);
+  const back = (d.getDay() + 1) % 7; // السبت = 6
+  return addDays(iso, -back);
+}
+
+/** حالة الخطة الأسبوعية: المطلوب والمنجز منذ السبت */
+export function weekPlanStatus(goal, recs, today = todayISO()) {
+  if (!goal) return null;
+  const from = weekStart(today);
+  const done = newThumuns(recs, from, today).size;
+  return { goal, done, pct: Math.min(100, Math.round((done / goal) * 100)), from, state: done >= goal ? 'done' : 'on' };
+}
+
+/** عدّ الأخطاء حسب النوع، وأكثر الأحزاب تعثّرًا (أخطاء + «يُعاد») */
+export function mistakeStats(recs, sinceIso) {
+  const byType = {};
+  const byHizb = {};
+  for (const r of recs) {
+    if (sinceIso && r.date < sinceIso) continue;
+    const bad = (r.mistakes || []).length + (r.grade === 'retake' ? 2 : 0);
+    (r.mistakes || []).forEach((m) => (byType[m] = (byType[m] || 0) + 1));
+    if (bad) {
+      const hs = new Set(rangeThumuns(r.from, r.to).map((i) => Math.floor(i / 8) + 1));
+      hs.forEach((h) => (byHizb[h] = (byHizb[h] || 0) + bad));
+    }
+  }
+  return {
+    byType: Object.entries(byType).sort((a, b) => b[1] - a[1]),
+    hardHizbs: Object.entries(byHizb).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([h, n]) => ({ hizb: Number(h), n })),
+  };
+}
+
+// ---------------------------------------------------------------- مؤشر الخطر
+/**
+ * يجمع إشارات الخطر في آخر 4 أسابيع مقارنة بالأربعة قبلها:
+ * غياب متزايد، حفظ متراجع، سلوك يحتاج متابعة، غياب متتالٍ.
+ * score من 0 إلى 100؛ 40 فأكثر = يحتاج متابعة، 70 فأكثر = خطر مرتفع.
+ */
+export function riskFor(student, recs, attDocs, today = todayISO()) {
+  const a = addDays(today, -27), b = addDays(today, -55);
+  const cur = attDocs.filter((x) => x.date >= a && x.records?.[student.id]);
+  const prev = attDocs.filter((x) => x.date >= b && x.date < a && x.records?.[student.id]);
+  const absRate = (list) => {
+    const n = list.filter((x) => x.records[student.id] !== 'excused').length;
+    return n ? list.filter((x) => x.records[student.id] === 'absent').length / n : 0;
+  };
+  const rc = absRate(cur), rp = absRate(prev);
+  const nowNew = newThumuns(recs, a, today).size;
+  const prevNew = newThumuns(recs, b, addDays(a, -1)).size;
+  let streak = 0;
+  for (const x of [...cur].sort((p, q) => q.date.localeCompare(p.date))) {
+    const st = x.records[student.id];
+    if (st === 'excused') continue;
+    if (st === 'absent') streak++; else break;
+  }
+  const weakBeh = cur.filter((x) => x.behavior?.[student.id] === 'weak').length;
+  const reasons = [];
+  let score = 0;
+  if (rc >= 0.25) { score += 30; reasons.push(`غياب ${Math.round(rc * 100)}% في الشهر الأخير`); }
+  if (rc - rp >= 0.15) { score += 20; reasons.push('الغياب في ازدياد'); }
+  if (streak >= 3) { score += 25; reasons.push(`${streak} غيابات متتالية`); }
+  if (prevNew >= 2 && nowNew <= prevNew / 2) { score += 20; reasons.push('الحفظ تراجع إلى النصف أو أقل'); }
+  if (cur.length >= 4 && nowNew === 0) { score += 15; reasons.push('لا حفظ جديد منذ 4 أسابيع'); }
+  if (weakBeh >= 2) { score += 10; reasons.push('سلوك يحتاج متابعة'); }
+  return { score: Math.min(100, score), reasons, level: score >= 70 ? 'high' : score >= 40 ? 'mid' : 'low' };
 }

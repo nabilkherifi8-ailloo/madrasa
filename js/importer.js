@@ -1,8 +1,6 @@
 // استيراد الطلاب من CSV أو Excel
-import { parseCSV, normalizeDate, normalizeAr, loadScript, toCSV, todayISO } from './utils.js';
+import { parseCSV, normalizeDate, normalizeAr, loadScript, toCSV, todayISO, SHEETJS } from './utils.js';
 
-// مكتبة SheetJS تُحمَّل من CDN بإصدار محدد عند الحاجة فقط
-const SHEETJS = 'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';
 
 export const COLUMNS = [
   { key: 'fullName', label: 'الاسم الكامل', aliases: ['الاسم الكامل', 'الاسم', 'اسم الطالب', 'الاسم واللقب', 'name', 'full name', 'fullname'] },

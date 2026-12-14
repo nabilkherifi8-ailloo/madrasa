@@ -2,12 +2,23 @@
 import { esc } from './utils.js';
 
 let toastTimer;
-export function toast(msg, kind = 'ok') {
+export function toast(msg, kind = 'ok', { undo } = {}) {
   const el = document.getElementById('toast');
   el.textContent = msg;
-  el.className = `toast show ${kind}`;
+  el.className = `toast show ${kind}${undo ? ' has-action' : ''}`;
+  if (undo) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'toast-btn';
+    b.textContent = 'تراجع';
+    b.onclick = async () => {
+      el.className = 'toast';
+      try { await undo(); toast('تم التراجع ↩'); } catch (e) { toast(e.message || 'تعذّر التراجع', 'err'); }
+    };
+    el.append(' ', b);
+  }
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => (el.className = 'toast'), 2600);
+  toastTimer = setTimeout(() => (el.className = 'toast'), undo ? 7000 : 2600);
 }
 
 /** نافذة سفلية. تُرجع عنصر المحتوى ودالة الإغلاق */

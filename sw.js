@@ -1,6 +1,6 @@
 // Service Worker: يخزّن ملفات التطبيق ليعمل دون اتصال.
 // عند تعديل أي ملف: غيّر رقم VERSION حتى يحصل المستخدمون على النسخة الجديدة.
-const VERSION = 'v0.4.0';
+const VERSION = 'v0.5.0';
 const APP_CACHE = `madrasa-app-${VERSION}`;
 const RUNTIME_CACHE = 'madrasa-runtime';
 
@@ -40,6 +40,13 @@ const APP_FILES = [
   './js/views/reports.js',
   './js/views/certificate.js',
   './js/views/guide.js',
+  './js/views/org.js',
+  './js/views/timetable.js',
+  './js/views/calendar.js',
+  './js/views/prep.js',
+  './js/views/archive.js',
+  './js/views/broadcast.js',
+  './js/views/docs.js',
   './js/stats.js',
   './js/prefs.js',
   './js/cloud.js',

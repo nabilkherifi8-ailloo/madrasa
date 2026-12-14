@@ -22,6 +22,13 @@ import { moreView } from './views/more.js';
 import { reportsView } from './views/reports.js';
 import { certificateView } from './views/certificate.js';
 import { guideView } from './views/guide.js';
+import { orgListView, orgFormView, schoolView, capacityView } from './views/org.js';
+import { timetableView } from './views/timetable.js';
+import { calendarView } from './views/calendar.js';
+import { prepView } from './views/prep.js';
+import { archiveView } from './views/archive.js';
+import { broadcastView } from './views/broadcast.js';
+import { docsView, docView, docNewView, idCardsView } from './views/docs.js';
 
 const routes = [
   { path: /^\/?$/, view: homeView, nav: 'home' },
@@ -43,6 +50,20 @@ const routes = [
   { path: /^\/reports$/, view: reportsView, nav: 'more' },
   { path: /^\/certificate\/([\w-]+)$/, view: certificateView, nav: 'students' },
   { path: /^\/guide$/, view: guideView, nav: 'more' },
+  { path: /^\/school$/, view: schoolView, nav: 'more' },
+  { path: /^\/org\/(\w+)$/, view: orgListView, nav: 'more' },
+  { path: /^\/org\/(\w+)\/new$/, view: orgFormView, nav: 'more' },
+  { path: /^\/org\/(\w+)\/([\w-]+)$/, view: orgFormView, nav: 'more' },
+  { path: /^\/capacity$/, view: capacityView, nav: 'more' },
+  { path: /^\/timetable$/, view: timetableView, nav: 'more' },
+  { path: /^\/calendar$/, view: calendarView, nav: 'more' },
+  { path: /^\/prep$/, view: prepView, nav: 'more' },
+  { path: /^\/archive$/, view: archiveView, nav: 'more' },
+  { path: /^\/broadcast$/, view: broadcastView, nav: 'more' },
+  { path: /^\/docs$/, view: docsView, nav: 'more' },
+  { path: /^\/doc\/new$/, view: docNewView, nav: 'students' },
+  { path: /^\/doc\/([\w-]+)$/, view: docView, nav: 'more' },
+  { path: /^\/idcards$/, view: idCardsView, nav: 'more' },
   { path: /^\/settings$/, view: settingsView, nav: 'more' },
   { path: /^\/more$/, view: moreView, nav: 'more' },
 ];

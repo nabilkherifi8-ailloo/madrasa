@@ -5,6 +5,7 @@ import { esc, fmtDate, todayISO } from '../utils.js';
 import { icon, pageHead, empty, options } from '../ui.js';
 import { memorizedFor, amountText } from '../quran.js';
 import { milestones } from '../stats.js';
+import { issueDoc } from './docs.js';
 
 export async function certificateView(el, { params, query }) {
   const s = await db.getStudent(params[0]);
@@ -35,7 +36,11 @@ export async function certificateView(el, { params, query }) {
       <label class="field"><span>المناسبة</span><select name="m">${options(choices, sel)}</select></label>
       <label class="field"><span>تاريخ الشهادة</span><input type="date" name="d" value="${esc(date)}"></label>
       <p class="muted small">المحفوظ يشمل «المحفوظ السابق» الذي صرّح به المعلم. للحفظ PDF: «طباعة» ثم «حفظ بتنسيق PDF» (يُفضَّل الوضع الأفقي).</p>
-      <button class="btn" type="button" data-print>${icon('download')} طباعة / PDF</button>
+      <div class="btn-row wrap">
+        <button class="btn" type="button" id="issue">${icon('check')} إصدار برقم تسلسلي وطباعة</button>
+        <button class="btn ghost" type="button" data-print>${icon('download')} طباعة دون أرشفة</button>
+      </div>
+      ${query.serial ? `<p class="ok-text small">سُجّلت في أرشيف الوثائق برقم <b dir="ltr">${esc(query.serial)}</b></p>` : ''}
     </form>
     <div class="print-area">
       <article class="certificate">
@@ -48,6 +53,7 @@ export async function certificateView(el, { params, query }) {
           <p class="cert-text">${f ? 'قد أتمّت' : 'قد أتمّ'} حفظ <b>${esc(amount)}</b><br>برواية ورش عن نافع${halaqa ? `، في ${esc(halaqa.name)}` : ''}.</p>
           <p class="cert-dua">نسأل الله أن ${f ? 'يجعلها' : 'يجعله'} من أهل القرآن الذين هم أهل الله وخاصّته.</p>
           <div class="cert-date">${esc(fmtDate(date, { day: 'numeric', month: 'long', year: 'numeric' }))}</div>
+          ${query.serial ? `<div class="cert-serial">رقم الشهادة: <span dir="ltr">${esc(query.serial)}</span></div>` : ''}
           <footer class="cert-sign"><div>المعلم<br><small>${esc(teacher?.name || '')}</small></div><div>المدير</div></footer>
         </div>
       </article>
@@ -55,4 +61,9 @@ export async function certificateView(el, { params, query }) {
   const form = el.querySelector('#cf');
   form.onchange = () => (location.hash = `#/certificate/${s.id}?${new URLSearchParams(new FormData(form))}`);
   el.querySelector('[data-print]').onclick = () => window.print();
+  el.querySelector('#issue').onclick = async () => {
+    const d = await issueDoc({ type: 'hifz', student: s, title: amount, data: { m: sel, d: date } });
+    location.hash = `#/certificate/${s.id}?${new URLSearchParams({ m: sel, d: date, serial: d.serial })}`;
+    setTimeout(() => window.print(), 500);
+  };
 }

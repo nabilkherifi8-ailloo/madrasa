@@ -1,13 +1,14 @@
 // التقارير (المرحلة الرابعة): نظرة عامة، ترتيب الحلقات، الغياب، تقدّم الطلاب، التقرير الشهري
 import { db } from '../db.js';
 import { isAdmin, visibleHalaqat, visibleStudents } from '../session.js';
-import { esc, fmtDate, fmtShort, todayISO, toCSV, download } from '../utils.js';
-import { icon, pageHead, empty, options } from '../ui.js';
-import { gradeName, recTypeName, genderGroup, GRADES } from '../constants.js';
+import { esc, fmtDate, fmtShort, todayISO, toCSV, download, downloadXlsx, addDays } from '../utils.js';
+import { icon, pageHead, empty, options, toast } from '../ui.js';
+import { gradeName, recTypeName, genderGroup, GRADES, BEHAVIOR } from '../constants.js';
 import { memorizedFor, summarize, amountText, shortPos, thumunName, TOTAL } from '../quran.js';
 import {
   PRESETS, resolvePeriod, newThumuns, attendanceBy, attRate, sumCounts, inRange,
   monthRange, thisMonth, prevMonth, monthName, goalStatus, goalStateName,
+  setYears, yearPresets, getYears, currentYear, riskFor,
 } from '../stats.js';
 
 const TABS = [
@@ -16,6 +17,9 @@ const TABS = [
   { v: 'absence', n: 'الغياب', ic: 'clock' },
   { v: 'progress', n: 'تقدّم الطلاب', ic: 'users' },
   { v: 'monthly', n: 'التقرير الشهري', ic: 'book' },
+  { v: 'risk', n: 'مؤشر الخطر', ic: 'clock' },
+  { v: 'compare', n: 'مقارنة الأشهر', ic: 'chart' },
+  { v: 'annual', n: 'التقرير السنوي', ic: 'award' },
 ];
 
 const qs = (o) => '#/reports?' + new URLSearchParams(Object.entries(o).filter(([, v]) => v != null && v !== '')).toString();
@@ -55,7 +59,7 @@ const pct = (v) => (v == null ? '—' : `${v}%`);
 function periodForm(q, per, halaqat, { withHalaqa = true } = {}) {
   return `<form class="card filters no-print" id="perForm">
     <div class="row2">
-      <label class="field"><span>الفترة</span><select name="p">${options(PRESETS.map((x) => ({ v: x.v, n: x.n })), per.p)}</select></label>
+      <label class="field"><span>الفترة</span><select name="p">${options([...PRESETS, ...yearPresets()].map((x) => ({ v: x.v, n: x.n })), per.p)}</select></label>
       ${withHalaqa ? `<label class="field"><span>الحلقة</span><select name="h">${options(halaqat.map((h) => ({ v: h.id, n: h.name })), q.h || '', { empty: halaqat.length > 1 ? 'كل الحلقات' : null })}</select></label>` : ''}
     </div>
     <div class="row2 custom-dates" ${per.p === 'custom' ? '' : 'hidden'}>
@@ -77,22 +81,36 @@ function bindPeriodForm(el, q) {
 }
 
 function exportBar(id) {
-  return `<div class="btn-row no-print">
+  return `<div class="btn-row wrap no-print">
     <button class="btn secondary" type="button" data-print>${icon('download')} طباعة / PDF</button>
-    ${id ? `<button class="btn ghost" type="button" data-csv="${id}">${icon('download')} تصدير CSV</button>` : ''}
+    ${id ? `<button class="btn ghost" type="button" data-xlsx="${id}">${icon('download')} Excel</button>
+      <button class="btn ghost" type="button" data-csv="${id}">${icon('download')} CSV</button>` : ''}
   </div>`;
+}
+
+/** يربط زرَّي التصدير (Excel منسّق و CSV) بالجدول نفسه */
+function bindExport(box, name, rowsFn, sheet = 'التقرير') {
+  const csv = box.querySelector('[data-csv]');
+  const xl = box.querySelector('[data-xlsx]');
+  if (csv) csv.onclick = () => download(`${name}.csv`, toCSV(rowsFn()), 'text/csv');
+  if (xl) xl.onclick = async () => {
+    xl.disabled = true;
+    try { await downloadXlsx(`${name}.xlsx`, [{ name: sheet, rows: rowsFn() }]); } catch (e) { toast(e.message, 'err'); }
+    xl.disabled = false;
+  };
 }
 
 export async function reportsView(el, { query: q = {} } = {}) {
   const tab = TABS.some((t) => t.v === q.r) ? q.r : 'overview';
   const halaqatAll = await visibleHalaqat();
+  setYears(await db.listKind('school', 'year'));
   if (q.h && !halaqatAll.some((h) => h.id === q.h)) q.h = '';
   const tabs = `<nav class="tabs scroll no-print">${TABS.map((t) =>
     `<a class="tab ${t.v === tab ? 'on' : ''}" href="${qs({ r: t.v })}">${t.n}</a>`).join('')}</nav>`;
   el.innerHTML = `${pageHead('التقارير', { back: '#/more' })}${tabs}<div id="rep"><div class="loading">جارٍ الحساب…</div></div>`;
   const box = el.querySelector('#rep');
   if (!halaqatAll.length) { box.innerHTML = empty('لا توجد حلقات ضمن صلاحياتك.'); return; }
-  const fn = { overview, halaqat: ranking, absence, progress, monthly }[tab];
+  const fn = { overview, halaqat: ranking, absence, progress, monthly, risk, compare, annual }[tab];
   await fn(box, { ...q, r: tab }, halaqatAll);
   bindPeriodForm(box, { ...q, r: tab });
   box.querySelectorAll('[data-print]').forEach((b) => (b.onclick = () => window.print()));
@@ -208,13 +226,10 @@ async function ranking(box, q, halaqatAll) {
     </table></div>
     <p class="muted small">معدّل/طالب = الأثمان المحفوظة حفظًا جديدًا في الفترة ÷ عدد الطلاب النشطين. الحضور = (حاضر + متأخر) ÷ (الحصص دون الغياب بعذر).</p>
     ${exportBar('rank')}`;
-  box.querySelector('[data-csv]').onclick = () => {
-    const csv = toCSV([
+  bindExport(box, `ترتيب-الحلقات-${per.from}_${per.to}`, () => [
       ['الترتيب', 'الحلقة', 'المعلم', 'الطلاب', 'حفظ جديد (ثمن)', 'معدل لكل طالب', 'نسبة الحضور', 'الحصص', 'معدل المحفوظ (حزب)'],
       ...rows.map((r, i) => [i + 1, r.h.name, tName[r.h.teacherId] || '', r.count, r.newT, r.avgNew, r.rate ?? '', r.sessions, r.avgTotal]),
-    ]);
-    download(`ترتيب-الحلقات-${per.from}_${per.to}.csv`, csv, 'text/csv');
-  };
+  ]);
 }
 
 // ---------------------------------------------------------------- الغياب
@@ -243,13 +258,10 @@ async function absence(box, q, halaqatAll) {
     <p class="muted small">عدد الحصص المسجّلة في الفترة: ${attP.length}</p>
     ${exportBar('abs')}`;
   box.querySelector('#allSt').onchange = (e) => (location.hash = qs({ ...q, all: e.target.checked ? '1' : '' }));
-  box.querySelector('[data-csv]').onclick = () => {
-    const csv = toCSV([
+  bindExport(box, `الغياب-${per.from}_${per.to}`, () => [
       ['الطالب', 'الحلقة', 'غائب', 'بعذر', 'متأخر', 'حاضر', 'نسبة الحضور', 'تواريخ الغياب'],
       ...rows.map((r) => [r.s.fullName, hName[r.s.halaqaId] || '', r.c.absent, r.c.excused, r.c.late, r.c.present, r.rate ?? '', r.dates.join(' ')]),
-    ]);
-    download(`الغياب-${per.from}_${per.to}.csv`, csv, 'text/csv');
-  };
+  ]);
 }
 
 // ---------------------------------------------------------------- تقدّم الطلاب
@@ -292,15 +304,11 @@ async function progress(box, q, halaqatAll) {
         <td>${r.goal ? `<span class="goal-pill g-${r.goal.state}">${r.goal.done}/${r.goal.goal}</span>` : '—'}</td></tr>`).join('')}</tbody>
     </table></div>` : empty('لا يوجد طلاب نشطون.')}
     ${exportBar('prog')}`;
-  const btn = box.querySelector('[data-csv]');
-  if (btn) btn.onclick = () => {
-    const csv = toCSV([
+  bindExport(box, `تقدم-الطلاب-${per.from}_${per.to}`, () => [
       ['الطالب', 'الحلقة', 'حفظ في الفترة (ثمن)', 'المحفوظ الكلي (ثمن)', 'النسبة من القرآن', 'آخر موضع', 'نسبة الحضور', 'هدف الشهر', 'المنجز هذا الشهر'],
       ...rows.map((r) => [r.s.fullName, hName[r.s.halaqaId] || '', r.n, r.total, Math.round((r.total / TOTAL) * 1000) / 10,
         r.lastH ? `ح${r.lastH.to.hizb} ث${r.lastH.to.thumun}` : '', r.rate ?? '', r.goal?.goal ?? '', r.goal?.done ?? '']),
-    ]);
-    download(`تقدم-الطلاب-${per.from}_${per.to}.csv`, csv, 'text/csv');
-  };
+  ]);
 }
 
 // ---------------------------------------------------------------- التقرير الشهري (للولي)
@@ -349,6 +357,7 @@ async function monthly(box, q, halaqatAll) {
     const marks = mRecs.map((r) => Number(r.mark)).filter((x) => !Number.isNaN(x) && x > 0);
     const avgMark = marks.length ? Math.round((marks.reduce((a, b) => a + b, 0) / marks.length) * 10) / 10 : null;
     const nameOf = (p) => thumunName(p.hizb, p.thumun);
+    const beh = BEHAVIOR.map((b) => ({ b, n: attM.filter((a) => a.behavior?.[s.id] === b.v).length })).filter((x) => x.n);
     return `<article class="report-page">
       <header class="rp-head">
         <img src="icons/icon.svg" alt="" width="46" height="46">
@@ -362,6 +371,7 @@ async function monthly(box, q, halaqatAll) {
         <div class="rp-box"><small>نسبة الحضور</small><b>${pct(attRate(c))}</b><small>حاضر ${c.present} · متأخر ${c.late} · غائب ${c.absent} · بعذر ${c.excused}</small></div>
         <div class="rp-box"><small>معدّل العلامات</small><b>${avgMark == null ? '—' : `${avgMark} / ${maxMark}`}</b><small>${grades.map((x) => `${x.g.n}: ${x.n}`).join(' · ') || 'لا تقديرات'}</small></div>
       </section>
+      ${beh.length ? `<div class="rp-beh"><b>السلوك والمواظبة:</b> ${beh.map((x) => `${x.b.short} ${x.b.n}: ${x.n}`).join(' · ')}</div>` : ''}
       <div class="progress rp-progress"><div style="width:${Math.min(100, sum.percent)}%"></div><span>${sum.percent}%</span></div>
       <h3>سجل التسميع</h3>
       ${mRecs.length ? `<table class="tbl rp-tbl"><thead><tr><th>التاريخ</th><th>النوع</th><th>من</th><th>إلى</th><th>التقدير</th></tr></thead><tbody>
@@ -379,4 +389,143 @@ async function monthly(box, q, halaqatAll) {
 
   box.querySelector('#mOut').innerHTML = `${exportBar()}<div class="print-area">${list.map(page).join('')}</div>`;
   box.querySelector('#mOut [data-print]').onclick = () => window.print();
+}
+
+// ---------------------------------------------------------------- مؤشر الخطر
+async function risk(box, q, halaqatAll) {
+  const d = await loadScope(q.h);
+  const hName = Object.fromEntries(d.halaqat.map((h) => [h.id, h.name]));
+  const recsBy = byStudent(d.recs);
+  const since = addDays(todayISO(), -60);
+  const att = d.att.filter((a) => a.date >= since);
+  const rows = d.students.filter((s) => s.status === 'active')
+    .map((s) => ({ s, ...riskFor(s, recsBy.get(s.id) || [], att) }))
+    .filter((r) => r.level !== 'low')
+    .sort((a, b) => b.score - a.score);
+  box.innerHTML = `<form class="card filters no-print" id="rf">
+      <label class="field"><span>الحلقة</span><select name="h">${options(halaqatAll.map((h) => ({ v: h.id, n: h.name })), q.h || '', { empty: halaqatAll.length > 1 ? 'كل الحلقات' : null })}</select></label>
+    </form>
+    <p class="muted small">يقارن آخر 4 أسابيع بالأربعة قبلها: نسبة الغياب وتزايده، الغياب المتتالي، تراجع الحفظ، والسلوك. الهدف التدخّل المبكر قبل الانقطاع، لا الحكم على الطالب.</p>
+    <div class="print-head only-print"><h2>${esc(d.settings.schoolName)} — طلاب يحتاجون متابعة</h2><div>${esc(fmtDate(todayISO()))}</div></div>
+    ${rows.length ? `<div class="list">${rows.map((r) => `<a class="list-item" href="#/students/${r.s.id}">
+      <span class="risk-score r-${r.level}">${r.score}</span>
+      <span class="li-main"><b>${esc(r.s.fullName)}</b><small>${esc(hName[r.s.halaqaId] || '')}</small><small>${r.reasons.map(esc).join(' · ')}</small></span></a>`).join('')}</div>`
+      : empty('لا يوجد طلاب في دائرة الخطر حاليًا. الحمد لله.')}
+    ${exportBar(rows.length ? 'risk' : '')}`;
+  box.querySelector('#rf').onchange = (e) => (location.hash = qs({ r: 'risk', h: e.target.value }));
+  bindExport(box, `مؤشر-الخطر-${todayISO()}`, () => [
+    ['الطالب', 'الحلقة', 'الدرجة', 'المستوى', 'الأسباب'],
+    ...rows.map((r) => [r.s.fullName, hName[r.s.halaqaId] || '', r.score, r.level === 'high' ? 'مرتفع' : 'متوسط', r.reasons.join('، ')]),
+  ]);
+}
+
+/** إحصاءات فترة واحدة (تُستعمل في المقارنة والتقرير السنوي) */
+function periodStats(d, from, to) {
+  const recsBy = byStudent(d.recs);
+  const att = d.att.filter((a) => inRange(a.date, from, to));
+  const c = sumCounts([...attendanceBy(att).values()]);
+  let newT = 0;
+  for (const s of d.students) newT += newThumuns(recsBy.get(s.id) || [], from, to).size;
+  const ex = d.exams.filter((e) => inRange(e.date, from, to));
+  return {
+    sessions: att.length, rate: attRate(c), newT,
+    recs: d.recs.filter((r) => inRange(r.date, from, to)).length,
+    exams: ex.length, passed: ex.filter((e) => e.result === 'pass').length,
+    enrolled: d.students.filter((s) => s.enrollDate && inRange(s.enrollDate, from, to)).length,
+    left: d.students.filter((s) => s.status === 'inactive' && s.leftAt && inRange(s.leftAt, from, to)).length,
+    graduated: d.students.filter((s) => s.status === 'graduated' && s.graduatedAt && inRange(s.graduatedAt, from, to)).length,
+  };
+}
+
+const bar = (v, max) => `<span class="bar"><i style="width:${max ? Math.round((v / max) * 100) : 0}%"></i></span>`;
+const delta = (a, b) => (b == null || a == null ? '' : a > b ? `<small class="ok-text">▲${Math.round((a - b) * 10) / 10}</small>` : a < b ? `<small class="bad-text">▼${Math.round((b - a) * 10) / 10}</small>` : '');
+
+// ---------------------------------------------------------------- مقارنة الأشهر
+async function compare(box, q, halaqatAll) {
+  const n = q.n === '12' ? 12 : 6;
+  const d = await loadScope(q.h);
+  const months = [];
+  for (let m = thisMonth(), i = 0; i < n; i++, m = prevMonth(m)) months.unshift(m);
+  const rows = months.map((m) => { const r = monthRange(m); return { m, ...periodStats(d, r.from, r.to > todayISO() ? todayISO() : r.to) }; });
+  const maxN = Math.max(1, ...rows.map((r) => r.newT));
+  const mLabel = (m) => monthName(m) + (m === thisMonth() ? ' (حتى اليوم)' : '');
+  box.innerHTML = `<form class="card filters no-print" id="cf"><div class="row2">
+      <label class="field"><span>الحلقة</span><select name="h">${options(halaqatAll.map((h) => ({ v: h.id, n: h.name })), q.h || '', { empty: halaqatAll.length > 1 ? 'كل الحلقات' : null })}</select></label>
+      <label class="field"><span>المدة</span><select name="n">${options([{ v: '6', n: 'آخر 6 أشهر' }, { v: '12', n: 'آخر 12 شهرًا' }], String(n))}</select></label>
+    </div></form>
+    <div class="print-head only-print"><h2>${esc(d.settings.schoolName)} — مقارنة الأشهر</h2></div>
+    <section class="card"><h3 class="card-title">الحفظ الجديد (ثمن)</h3>
+      ${rows.map((r, i) => `<div class="bar-row"><span>${esc(mLabel(r.m))}</span>${bar(r.newT, maxN)}<b>${r.newT}</b>${delta(r.newT, rows[i - 1]?.newT)}</div>`).join('')}</section>
+    <section class="card"><h3 class="card-title">نسبة الحضور</h3>
+      ${rows.map((r, i) => `<div class="bar-row"><span>${esc(mLabel(r.m))}</span>${bar(r.rate || 0, 100)}<b>${pct(r.rate)}</b>${delta(r.rate, rows[i - 1]?.rate)}</div>`).join('')}</section>
+    <div class="table-wrap"><table class="tbl"><thead><tr><th>الشهر</th><th>الحصص</th><th>التسميعات</th><th>اختبارات (نجاح)</th><th>تسجيل جديد</th><th>انقطاع</th></tr></thead>
+      <tbody>${rows.map((r) => `<tr><td>${esc(mLabel(r.m))}</td><td>${r.sessions}</td><td>${r.recs}</td><td>${r.exams} (${r.passed})</td><td>${r.enrolled}</td><td>${r.left}</td></tr>`).join('')}</tbody></table></div>
+    ${exportBar('cmp')}`;
+  const f = box.querySelector('#cf');
+  f.onchange = () => (location.hash = qs({ r: 'compare', ...Object.fromEntries(new FormData(f)) }));
+  bindExport(box, `مقارنة-الأشهر-${todayISO()}`, () => [
+    ['الشهر', 'حفظ جديد (ثمن)', 'نسبة الحضور', 'الحصص', 'التسميعات', 'الاختبارات', 'الناجحون', 'تسجيل جديد', 'انقطاع', 'ختم'],
+    ...rows.map((r) => [mLabel(r.m), r.newT, r.rate ?? '', r.sessions, r.recs, r.exams, r.passed, r.enrolled, r.left, r.graduated]),
+  ]);
+}
+
+// ---------------------------------------------------------------- التقرير السنوي / تقرير الجهة المشرفة
+async function annual(box, q, halaqatAll) {
+  const years = getYears();
+  const today = todayISO();
+  const y = years.find((x) => x.id === q.y) || currentYear() || years[0];
+  const from = y ? y.from : addDays(today, -364);
+  const to = y ? (y.to < today ? y.to : today) : today;
+  const d = await loadScope();
+  const [activities, docs] = await Promise.all([db.listKind('school', 'activity'), db.listKind('docs')]);
+  const tName = Object.fromEntries(d.teachers.map((t) => [t.id, t.name]));
+  const all = periodStats(d, from, to);
+  const recsBy = byStudent(d.recs);
+  const memNow = d.students.filter((s) => s.status !== 'inactive').reduce((a, s) => a + memorizedFor(s, (recsBy.get(s.id) || []).filter((r) => r.date <= to)).size, 0);
+  const activeEnd = d.students.filter((s) => s.status === 'active' && (!s.enrollDate || s.enrollDate <= to)).length;
+  const girls = d.students.filter((s) => s.status === 'active' && s.gender === 'f').length;
+  const perH = d.halaqat.map((h) => {
+    const sub = { ...d, students: d.students.filter((s) => s.halaqaId === h.id), att: d.att.filter((a) => a.halaqaId === h.id) };
+    sub.recs = d.recs.filter((r) => sub.students.some((s) => s.id === r.studentId));
+    sub.exams = d.exams.filter((e) => sub.students.some((s) => s.id === e.studentId));
+    return { h, n: sub.students.filter((s) => s.status === 'active').length, ...periodStats(sub, from, to) };
+  });
+  const s = d.settings;
+  box.innerHTML = `<form class="card filters no-print" id="af">
+      ${years.length ? `<label class="field"><span>السنة الدراسية</span><select name="y">${options(years.map((x) => ({ v: x.id, n: x.name + (x.current ? ' (الحالية)' : '') })), y?.id)}</select></label>`
+        : `<p class="muted small">لم تُسجَّل سنوات دراسية بعد، فالتقرير يغطي آخر 12 شهرًا. ${isAdmin() ? '<a href="#/org/year/new">إضافة سنة دراسية</a>' : ''}</p>`}
+      <p class="muted small">صالح للطباعة كتقرير للجهة المشرفة: عنوان المدرسة والجهة المشرفة واسم المدير من الإعدادات.</p>
+    </form>
+    <article class="annual-report">
+      <header class="od-head"><div><b>${esc(s.schoolName)}</b>${s.address ? `<br><small>${esc(s.address)}</small>` : ''}</div>
+        <img src="icons/icon.svg" alt="" width="48" height="48"><div>${s.supervisor ? `إلى: ${esc(s.supervisor)}` : ''}</div></header>
+      <h2 class="od-title">التقرير السنوي ${y ? esc(y.name) : ''}</h2>
+      <p class="muted small center">من ${esc(fmtDate(from))} إلى ${esc(fmtDate(to))}</p>
+      <section class="stats">
+        <div class="stat"><b>${activeEnd}</b><small>طالب نشط (${girls} طالبة)</small></div>
+        <div class="stat"><b>${d.halaqat.length}</b><small>حلقة</small></div>
+        <div class="stat"><b>${d.teachers.length}</b><small>معلم</small></div>
+        <div class="stat"><b>${pct(all.rate)}</b><small>نسبة الحضور</small></div>
+        <div class="stat"><b>${Math.round((all.newT / 8) * 10) / 10}</b><small>حزبًا حُفظت حفظًا جديدًا</small></div>
+        <div class="stat"><b>${Math.round((memNow / 8) * 10) / 10}</b><small>حزبًا مجموع محفوظ الطلاب</small></div>
+        <div class="stat"><b>${all.graduated}</b><small>خاتم للقرآن</small></div>
+        <div class="stat"><b>${all.exams ? Math.round((all.passed / all.exams) * 100) : 0}%</b><small>نجاح في ${all.exams} اختبار</small></div>
+      </section>
+      <table class="tbl"><tbody>
+        <tr><th>تسجيلات جديدة</th><td>${all.enrolled}</td><th>انقطاعات</th><td>${all.left}</td></tr>
+        <tr><th>الحصص المسجّلة</th><td>${all.sessions}</td><th>التسميعات</th><td>${all.recs}</td></tr>
+        <tr><th>الأنشطة والرحلات</th><td>${activities.filter((a) => inRange(a.date, from, to)).length}</td><th>الوثائق الصادرة</th><td>${docs.filter((x) => inRange(x.date, from, to)).length}</td></tr>
+      </tbody></table>
+      <h3>حسب الحلقات</h3>
+      <div class="table-wrap"><table class="tbl"><thead><tr><th>الحلقة</th><th>المعلم</th><th>الطلاب</th><th>الحضور</th><th>حفظ جديد (حزب)</th><th>اختبارات (نجاح)</th><th>ختم</th></tr></thead>
+        <tbody>${perH.map((r) => `<tr><td>${esc(r.h.name)}</td><td>${esc(tName[r.h.teacherId] || '')}</td><td>${r.n}</td><td>${pct(r.rate)}</td><td>${Math.round((r.newT / 8) * 10) / 10}</td><td>${r.exams} (${r.passed})</td><td>${r.graduated}</td></tr>`).join('')}</tbody></table></div>
+      <footer class="od-sign"><div>حُرِّر بتاريخ ${esc(fmtDate(today, { day: 'numeric', month: 'long', year: 'numeric' }))}</div><div>المدير<br><small>${esc(s.directorName || '')}</small><div class="od-stamp">الختم والتوقيع</div></div></footer>
+    </article>
+    ${exportBar('annual')}`;
+  box.querySelector('#af').onchange = (e) => (location.hash = qs({ r: 'annual', y: e.target.value }));
+  bindExport(box, `التقرير-السنوي-${from}_${to}`, () => [
+    ['الحلقة', 'المعلم', 'الطلاب', 'نسبة الحضور', 'حفظ جديد (ثمن)', 'الاختبارات', 'الناجحون', 'تسجيل جديد', 'انقطاع', 'ختم'],
+    ...perH.map((r) => [r.h.name, tName[r.h.teacherId] || '', r.n, r.rate ?? '', r.newT, r.exams, r.passed, r.enrolled, r.left, r.graduated]),
+    ['المجموع', '', activeEnd, all.rate ?? '', all.newT, all.exams, all.passed, all.enrolled, all.left, all.graduated],
+  ]);
 }

@@ -1,10 +1,10 @@
 // بطاقة الطالب: المحفوظ، خريطة الأحزاب، الحضور، السجلات، مراسلة الولي
 import { db } from '../db.js';
 import { canSeeStudent, currentUser } from '../session.js';
-import { esc, fmtShort, fmtDate, ageFrom, waLink, toIntlPhone, todayISO } from '../utils.js';
-import { gradeName, recTypeName, attName, genderName, statusName, resultName, ATT } from '../constants.js';
+import { esc, fmtShort, fmtDate, ageFrom, waLink, toIntlPhone, todayISO, addDays } from '../utils.js';
+import { gradeName, recTypeName, attName, genderName, statusName, resultName, ATT, mistakeName, leaveReasonName, behaviorName } from '../constants.js';
 import { icon, toast, pageHead, empty, openSheet, numOptions } from '../ui.js';
-import { goalStatus, goalStateName, newThumuns, monthRange, thisMonth } from '../stats.js';
+import { goalStatus, goalStateName, newThumuns, monthRange, thisMonth, reviewState, weekPlanStatus, mistakeStats } from '../stats.js';
 import { memorizedSet, memorizedFor, summarize, amountText, THUMUNS, HIZBS, TOTAL, idx, shortPos, posLabel, hizbLabel, countRange, rangeThumuns, thumunName, thumunRef, needsVerify } from '../quran.js';
 import { openRecitationForm } from './recite-form.js';
 import { absenceMessage, progressMessage, examMessage, hizbList } from './messages.js';
@@ -43,6 +43,13 @@ export async function studentCardView(el, { params, query }) {
   const att = attendanceStats(attDocs, s.id);
   const { from: mFrom, to: mTo } = monthRange(thisMonth());
   const goal = goalStatus(Number(s.monthlyGoal) || 0, newThumuns(recs, mFrom, mTo).size);
+  const week = weekPlanStatus(Number(s.weeklyGoal) || 0, recs);
+  const cycle = Number(settings.reviewCycleDays) || 30;
+  const rev = reviewState(memorizedFor(s, recs), recs);
+  const stale = rev.filter((r) => r.days > cycle);
+  const mst = mistakeStats(recs, addDays(todayISO(), -90));
+  const behCount = {};
+  attDocs.slice(0, 30).forEach((a) => { const b = a.behavior?.[s.id]; if (b) behCount[b] = (behCount[b] || 0) + 1; });
   const age = ageFrom(s.birthDate);
   const tab = query.tab || 'rec';
 
@@ -114,6 +121,11 @@ export async function studentCardView(el, { params, query }) {
         <a class="btn ghost small" href="#/reports?r=monthly&h=${s.halaqaId}&s=${s.id}">${icon('chart')} التقرير الشهري</a>
         <a class="btn ghost small" href="#/certificate/${s.id}">${icon('award')} شهادة</a>
       </div>
+      <div class="btn-row wrap">
+        <a class="btn ghost small" href="#/doc/new?s=${s.id}&t=enroll">شهادة تسجيل</a>
+        <a class="btn ghost small" href="#/doc/new?s=${s.id}&t=attend">شهادة مواظبة</a>
+        <a class="btn ghost small" href="#/idcards?s=${s.id}">بطاقة الطالب</a>
+      </div>
     </section>
 
     <section class="card">
@@ -127,11 +139,28 @@ export async function studentCardView(el, { params, query }) {
       ${goal ? `<div class="goal-box g-${goal.state}"><b>هدف هذا الشهر: ${amountText(goal.goal)}</b>
         <span>أنجز ${goal.done ? amountText(goal.done) : 'لا شيء بعد'} — ${goalStateName(goal.state)}</span>
         <div class="progress thin"><div style="width:${goal.pct}%"></div></div></div>` : ''}
+      ${week ? `<div class="goal-box g-${week.state}"><b>خطة هذا الأسبوع: ${amountText(week.goal)}</b>
+        <span>أنجز منذ السبت: ${week.done ? amountText(week.done) : 'لا شيء بعد'}</span>
+        <div class="progress thin"><div style="width:${week.pct}%"></div></div></div>` : ''}
       <h4 class="sub-title">خريطة الأحزاب <small class="muted">(انقر على الحزب لعرض أثمانه)</small></h4>
       <div class="hizb-map" id="hmap">${mapCells}</div>
       <div class="legend"><span><i class="hz full"></i>مكتمل</span><span><i class="hz part" style="--p:50%"></i>جزئي</span><span><i class="hz"></i>لم يُحفظ</span></div>
       <button class="btn ghost small prior-btn" id="priorBtn" type="button">${icon('edit')} المحفوظ السابق (قبل التسجيل)${prior.size ? `: ${amountText(prior.size)}` : ''}</button>
     </section>
+
+    ${rev.length ? `<section class="card">
+      <h3 class="card-title">المراجعة <small class="muted">(دورة ${cycle} يومًا)</small></h3>
+      ${stale.length ? `<div class="warn-text small"><b>${stale.length}</b> ${stale.length === 1 ? 'حزب لم يُراجَع' : 'أحزاب لم تُراجَع'} منذ أكثر من ${cycle} يومًا</div>` : '<div class="ok-text small">كل المحفوظ رُوجع ضمن الدورة ✔</div>'}
+      <div class="rev-list">${rev.slice(0, 8).map((r) => `<span class="rev-chip ${r.days > cycle ? 'stale' : ''}">ح${r.hizb} <small>${r.last ? (r.days === 0 ? 'اليوم' : `${r.days} يومًا`) : 'لم يُسمَّع'}</small></span>`).join('')}</div>
+      <a class="btn ghost small" href="#/recite?s=${s.id}&type=review&h2=${rev[0].hizb}">${icon('book')} مراجعة الحزب ${rev[0].hizb} الآن</a>
+    </section>` : ''}
+
+    ${mst.byType.length || mst.hardHizbs.length || Object.keys(behCount).length ? `<section class="card">
+      <h3 class="card-title">نقاط تحتاج عناية <small class="muted">(آخر 3 أشهر)</small></h3>
+      ${mst.byType.length ? `<div class="small">الأخطاء: ${mst.byType.map(([k, n]) => `<span class="pill">${mistakeName(k)} ${n}</span>`).join(' ')}</div>` : ''}
+      ${mst.hardHizbs.length ? `<div class="small">الأحزاب الأصعب عليه: ${mst.hardHizbs.map((x) => `<b>ح${x.hizb}</b>`).join('، ')}</div>` : ''}
+      ${Object.keys(behCount).length ? `<div class="small">السلوك (آخر 30 حصة): ${Object.entries(behCount).map(([k, n]) => `${behaviorName(k)} ${n}`).join(' · ')}</div>` : ''}
+    </section>` : ''}
 
     <section class="card">
       <h3 class="card-title">الحضور</h3>
@@ -170,7 +199,8 @@ export async function studentCardView(el, { params, query }) {
         <dt>تاريخ الميلاد</dt><dd>${esc(s.birthDate ? fmtShort(s.birthDate) : '—')}</dd>
         <dt>تاريخ التسجيل</dt><dd>${esc(s.enrollDate ? fmtShort(s.enrollDate) : '—')}</dd>
         <dt>اسم الولي</dt><dd>${esc(s.guardianName || '—')}</dd>
-        <dt>الحالة</dt><dd>${statusName(s.status)}</dd>
+        <dt>الحالة</dt><dd>${statusName(s.status)}${s.status === 'inactive' && s.leftAt ? ` منذ ${esc(fmtShort(s.leftAt))}` : ''}${s.status === 'graduated' && s.graduatedAt ? ` — ختم في ${esc(fmtShort(s.graduatedAt))}` : ''}</dd>
+        ${s.status === 'inactive' && s.leaveReason ? `<dt>سبب الانقطاع</dt><dd>${leaveReasonName(s.leaveReason)}${s.leaveNote ? ` — ${esc(s.leaveNote)}` : ''}</dd>` : ''}
         <dt>ملاحظات</dt><dd>${esc(s.notes || '—')}</dd>
         ${s.updatedBy ? `<dt>آخر تعديل</dt><dd>${esc(tName[s.updatedBy] || '—')} · ${esc(fmtShort((s.updatedAt || '').slice(0, 10)))}</dd>` : ''}
         ${s.priorBy ? `<dt>المحفوظ السابق</dt><dd>صرّح به ${esc(tName[s.priorBy] || '—')} · ${esc(fmtShort(s.priorAt))}</dd>` : ''}

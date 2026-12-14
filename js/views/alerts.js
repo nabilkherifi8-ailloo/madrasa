@@ -2,7 +2,8 @@
 import { db } from '../db.js';
 import { esc, todayISO, addDays, parseISO, fmtDate } from '../utils.js';
 import { icon } from '../ui.js';
-import { holidayOn } from '../stats.js';
+import { holidayOn, riskFor } from '../stats.js';
+import { needsContact } from './archive.js';
 
 const NO_REC_DAYS = 14;
 const ABSENT_STREAK = 3;
@@ -54,11 +55,19 @@ export async function computeAlerts(halaqat, students) {
   }
   const noRec = active.filter((s) => presentRecently.has(s.id) && !((lastRec.get(s.id) || '') >= cutoff));
 
-  return { missing, streaks: streaks.sort((a, b) => b.n - a.n), noRec };
+  // 4) مؤشر الخطر المرتفع
+  const recsBy = {};
+  recs.forEach((r) => (recsBy[r.studentId] ||= []).push(r));
+  const risky = active.map((s) => ({ s, ...riskFor(s, recsBy[s.id] || [], myAtt) })).filter((r) => r.level === 'high').sort((a, b) => b.score - a.score);
+
+  // 5) منقطعون لم يُتواصل مع أوليائهم
+  const contact = students.filter((s) => needsContact(s, today));
+
+  return { missing, streaks: streaks.sort((a, b) => b.n - a.n), noRec, risky, contact };
 }
 
-export function alertsHtml({ missing, streaks, noRec }, hName) {
-  if (!missing.length && !streaks.length && !noRec.length) return '';
+export function alertsHtml({ missing, streaks, noRec, risky = [], contact = [] }, hName) {
+  if (!missing.length && !streaks.length && !noRec.length && !risky.length && !contact.length) return '';
   const block = (title, count, items, cls = '') => `
     <details class="alert-item ${cls}"><summary><b>${count}</b> ${title}</summary><div class="list">${items}</div></details>`;
   return `<section class="card alerts">
@@ -69,5 +78,10 @@ export function alertsHtml({ missing, streaks, noRec }, hName) {
       `<a class="list-item static" href="#/students/${s.id}"><span class="li-main"><b>${esc(s.fullName)}</b><small>${esc(hName[s.halaqaId] || '')}</small></span><span class="pill st-absent">${n} غيابات</span></a>`).join(''), 'bad') : ''}
     ${noRec.length ? block(`طالب حضر ولم يسمّع منذ ${NO_REC_DAYS} يومًا`, noRec.length, noRec.slice(0, 30).map((s) =>
       `<a class="list-item static" href="#/students/${s.id}"><span class="li-main"><b>${esc(s.fullName)}</b><small>${esc(hName[s.halaqaId] || '')}</small></span></a>`).join('')) : ''}
+    ${risky.length ? block('طالب في خطر الانقطاع', risky.length, risky.slice(0, 30).map((r) =>
+      `<a class="list-item static" href="#/students/${r.s.id}"><span class="risk-score r-high">${r.score}</span><span class="li-main"><b>${esc(r.s.fullName)}</b><small>${r.reasons.map(esc).join(' · ')}</small></span></a>`).join('') +
+      '<a class="btn small ghost" href="#/reports?r=risk">التفاصيل</a>', 'bad') : ''}
+    ${contact.length ? block('منقطع لم يُتواصل مع وليّه', contact.length, contact.slice(0, 30).map((s) =>
+      `<a class="list-item static" href="#/archive?t=left&p=1"><span class="li-main"><b>${esc(s.fullName)}</b><small>${esc(hName[s.halaqaId] || '')}${s.leftAt ? ` · منذ ${esc(fmtDate(s.leftAt, { day: 'numeric', month: 'long' }))}` : ''}</small></span></a>`).join(''), 'warn') : ''}
   </section>`;
 }

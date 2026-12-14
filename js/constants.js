@@ -49,7 +49,43 @@ export const roleName = (v) => ROLES.find((r) => r.v === v)?.n || '—';
 export const STATUSES = [
   { v: 'active', n: 'نشط' },
   { v: 'inactive', n: 'منقطع' },
+  { v: 'graduated', n: 'خاتم (متخرّج)' },
 ];
+
+/** أسباب الانقطاع */
+export const LEAVE_REASONS = [
+  { v: 'moved', n: 'انتقل من الحي / المدينة' },
+  { v: 'school', n: 'ضغط الدراسة' },
+  { v: 'family', n: 'ظروف عائلية' },
+  { v: 'health', n: 'سبب صحي' },
+  { v: 'other-school', n: 'انتقل إلى مدرسة أخرى' },
+  { v: 'unknown', n: 'غير معروف' },
+  { v: 'other', n: 'سبب آخر' },
+];
+export const leaveReasonName = (v) => LEAVE_REASONS.find((r) => r.v === v)?.n || '—';
+
+/** أنواع الأخطاء في التسميع */
+export const MISTAKES = [
+  { v: 'forget', n: 'نسيان' },
+  { v: 'tashabuh', n: 'تشابه' },
+  { v: 'tajweed', n: 'تجويد' },
+  { v: 'harakat', n: 'ضبط وحركات' },
+  { v: 'waqf', n: 'وقف وابتداء' },
+  { v: 'hesitation', n: 'تردد' },
+];
+export const mistakeName = (v) => MISTAKES.find((m) => m.v === v)?.n || v;
+
+/** السلوك والمواظبة في الحصة */
+export const BEHAVIOR = [
+  { v: 'excellent', n: 'ممتاز', short: '★' },
+  { v: 'good', n: 'حسن', short: '✓' },
+  { v: 'weak', n: 'يحتاج متابعة', short: '!' },
+];
+export const behaviorName = (v) => BEHAVIOR.find((b) => b.v === v)?.n || '—';
+export function nextBehavior(v) {
+  const i = BEHAVIOR.findIndex((b) => b.v === v);
+  return i === BEHAVIOR.length - 1 ? '' : BEHAVIOR[i + 1].v;
+}
 export const statusName = (v) => STATUSES.find((s) => s.v === v)?.n || '—';
 
 export const RESULTS = [

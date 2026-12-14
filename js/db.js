@@ -17,11 +17,16 @@
 //                 from:{hizb,thumun}, to:{hizb,thumun}, grade, mark, maxMark, note, teacherId }
 //   exams       { id, studentId, halaqaId, date, hizbs:[..], mark, maxMark,
 //                 result:'pass'|'retake', examinerId, note }
-//   meta        { key:'settings', value:{ schoolName, maxMark } }
+//   meta        { key:'settings', value:{ schoolName, maxMark, holidays } }
+//   school      بيانات عامة يكتبها المدير ويقرؤها الجميع، حسب kind:
+//               announcement | event | term | room | activity | tabsence | year | examSession
+//   office      بيانات إدارية يقرؤها المدير فقط: kind = waitlist
+//   hnotes      ملاحظات الحلقة (دفتر التحضير): { halaqaId, kind:'prep', date, text, done }
+//   docs        أرشيف الوثائق الصادرة: { serial, type, studentId, halaqaId, date, title }
 // ============================================================
 
 const DEMO_DB = 'madrasa-db';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 let dbName = DEMO_DB;
 let remote = null; // في وضع السحابة: { write(col, obj), writeMany(col, list) }
 let actor = ''; // معرّف المستخدم الحالي: يُسجَّل في createdBy و updatedBy
@@ -34,8 +39,12 @@ const SCHEMA = {
   attendance: { keyPath: 'id', indexes: ['halaqaId', 'date'] },
   recitations: { keyPath: 'id', indexes: ['studentId', 'halaqaId', 'date'] },
   exams: { keyPath: 'id', indexes: ['studentId', 'halaqaId', 'date'] },
+  school: { keyPath: 'id', indexes: ['kind'] },
+  office: { keyPath: 'id', indexes: ['kind'] },
+  hnotes: { keyPath: 'id', indexes: ['halaqaId'] },
+  docs: { keyPath: 'id', indexes: ['studentId', 'halaqaId'] },
 };
-const COLLECTIONS = ['teachers', 'halaqat', 'students', 'attendance', 'recitations', 'exams'];
+export const COLLECTIONS = ['teachers', 'halaqat', 'students', 'attendance', 'recitations', 'exams', 'school', 'office', 'hnotes', 'docs'];
 
 export const DEFAULT_SETTINGS = {
   schoolName: 'المدرسة القرآنية',
@@ -231,7 +240,7 @@ export const db = {
 
   // الحضور: وثيقة واحدة لكل (حلقة، تاريخ)
   getAttendance: (halaqaId, date) => getOne('attendance', `${halaqaId}_${date}`),
-  async saveAttendance({ halaqaId, date, records, takenBy }) {
+  async saveAttendance({ halaqaId, date, records, takenBy, behavior }) {
     const existing = await getOne('attendance', `${halaqaId}_${date}`);
     return save('attendance', {
       ...(existing || {}),
@@ -239,6 +248,7 @@ export const db = {
       halaqaId,
       date,
       records,
+      behavior: behavior ?? existing?.behavior ?? {},
       studentIds: Object.keys(records),
       takenBy,
     });
@@ -270,6 +280,23 @@ export const db = {
   getExam: (id) => getOne('exams', id),
   saveExam: (e) => save('exams', e),
   deleteExam: (id) => remove('exams', id),
+
+  // مجموعات عامة: school / office / hnotes / docs
+  async listKind(col, kind) {
+    const list = kind ? await byIndex(col, 'kind', kind) : await getAll(col);
+    return list.sort((a, b) => (b.date || b.createdAt || '').localeCompare(a.date || a.createdAt || ''));
+  },
+  async listBy(col, index, value) {
+    return (await byIndex(col, index, value)).sort((a, b) => (b.date || b.createdAt || '').localeCompare(a.date || a.createdAt || ''));
+  },
+  getItem: (col, id) => getOne(col, id),
+  saveItem: (col, o) => save(col, o),
+  deleteItem: (col, id) => remove(col, id),
+  /** للتراجع: إعادة وثيقة كما كانت (أو حذف وثيقة جديدة) */
+  async restore(col, before, afterId) {
+    if (before) return save(col, { ...before, deleted: false });
+    if (afterId) return remove(col, afterId);
+  },
 
   // النسخ الاحتياطي
   async exportAll() {

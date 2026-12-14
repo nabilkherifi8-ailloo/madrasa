@@ -542,3 +542,117 @@ html[data-theme="dark"] img.brand-ic, html[data-theme="dark"] .brand img { backg
   main { max-width: none !important; margin: 0 !important; padding: 0 !important; }
   .certificate { height: 182mm; box-sizing: border-box; padding: 3mm; overflow: hidden; }
 }
+.toast.has-action { pointer-events: auto; display: flex; align-items: center; justify-content: space-between; gap: 10px; text-align: start; }
+.toast-btn { background: transparent; border: 1.5px solid rgb(255 255 255 / 60%); color: #fff; border-radius: 8px; padding: 4px 12px; font: inherit; font-weight: 700; cursor: pointer; flex: none; }
+.mistakes { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; }
+.chip.sm span { padding: 4px 10px; min-height: 34px; font-size: .82rem; }
+.mode-seg { margin: 8px 0 2px; }
+.beh-badge { font-size: .72rem; font-weight: 700; padding: 1px 8px; border-radius: 99px; background: var(--bg); color: var(--muted); white-space: nowrap; }
+.beh-badge.b-excellent { background: var(--ok-soft); color: var(--ok); }
+.beh-badge.b-good { background: var(--info-soft); color: var(--info); }
+.beh-badge.b-weak { background: var(--warn-soft); color: var(--warn); }
+.ok-text { color: var(--ok); }
+.rev-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.rev-chip { padding: 3px 10px; border-radius: 99px; background: var(--ok-soft); color: var(--ok); font-weight: 700; font-size: .82rem; }
+.rev-chip.stale { background: var(--warn-soft); color: var(--warn); }
+.rev-chip small { font-weight: 400; }
+.pill { display: inline-block; }
+.quick-bar { display: flex; align-items: center; gap: 6px; background: var(--brand-soft); color: var(--brand-dark); border-radius: 10px; padding: 6px 10px; margin-bottom: 8px; font-size: .88rem; }
+.quick-bar span { flex: 1; }
+.quick-bar .btn { width: auto; margin: 0; }
+.sub-fields { background: var(--bg); border-radius: 12px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
+
+/* ---- الإضافات (0.5.0) ---- */
+.bad-text { color: var(--bad); }
+.count-badge.over b { color: var(--bad); }
+.count-badge b small { font-size: .7rem; color: var(--muted); }
+.bar-row { display: grid; grid-template-columns: minmax(90px, 35%) 1fr auto auto; gap: 8px; align-items: center; font-size: .85rem; padding: 3px 0; }
+.bar { display: block; height: 10px; border-radius: 99px; background: var(--bg); overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--brand); border-radius: 99px; }
+.risk-score { flex: none; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: .9rem; }
+.risk-score.r-high { background: var(--bad-soft); color: var(--bad); }
+.risk-score.r-mid { background: var(--warn-soft); color: var(--warn); }
+
+/* الإعلانات وغياب المعلمين في الرئيسية */
+.ann { border-inline-start: 4px solid var(--accent); }
+.ann-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.ann-head b { display: flex; gap: 6px; align-items: center; color: var(--brand-dark); }
+.ann p { margin: 6px 0 2px; white-space: normal; }
+.ann .icon-btn { width: 32px; height: 32px; min-height: 0; font-size: .9rem; }
+.tabs-note { border-inline-start: 4px solid var(--warn); }
+.prep-line { display: block; margin-top: 8px; padding: 6px 10px; border-radius: 10px; background: var(--info-soft); color: var(--info); text-decoration: none; font-size: .85rem; }
+.prep-line.done { text-decoration: line-through; opacity: .7; }
+
+/* دفتر التحضير */
+.prep-item .li-main { gap: 2px; }
+.prep-text { white-space: pre-wrap; }
+.prep-item.done .prep-text { text-decoration: line-through; color: var(--muted); }
+.prep-check { flex: none; width: 30px; height: 30px; border-radius: 8px; border: 2px solid var(--brand); background: var(--card); color: var(--card); font-weight: 800; cursor: pointer; }
+.prep-item.done .prep-check { background: var(--brand); }
+
+/* جدول الحصص */
+.tt-day .card-title small { font-weight: 400; }
+.tt-row { display: flex; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
+.tt-row.conflict { background: var(--bad-soft); border-radius: 8px; padding-inline: 6px; }
+.tt-time { flex: none; width: 58px; text-align: center; font-weight: 700; color: var(--brand-dark); display: flex; flex-direction: column; font-size: .9rem; }
+.tt-time small { font-weight: 400; color: var(--muted); font-size: .75rem; }
+
+/* التقويم */
+.cal-nav { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.cal-nav h2 { font-size: 1.1rem; margin: 0; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; text-align: center; }
+.cal-h { font-size: .7rem; color: var(--muted); padding-bottom: 4px; }
+.cal-cell { min-height: 40px; border-radius: 8px; background: var(--bg); display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: .85rem; }
+.cal-cell.blank { background: transparent; }
+.cal-cell.today { outline: 2px solid var(--brand); }
+.cal-cell.hol { background: var(--warn-soft); }
+.cal-cell i { display: flex; gap: 2px; min-height: 6px; }
+.cal-cell em, .cal-legend em, .cal-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; }
+.cal-dot { flex: none; width: 12px; height: 12px; }
+.cal-legend { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; color: var(--muted); }
+.cal-legend span { display: inline-flex; align-items: center; gap: 4px; }
+.c-hol { background: var(--warn); }
+.c-term { background: var(--brand); }
+.c-ev { background: var(--info); }
+.c-exam { background: var(--bad); }
+.c-act { background: var(--accent); }
+
+/* الأنشطة والرسالة الجماعية */
+button.pill { border: 0; cursor: pointer; font: inherit; font-size: .8rem; }
+.pill.cons-yes { background: var(--ok-soft); color: var(--ok); }
+.pill.cons-no { background: var(--bad-soft); color: var(--bad); }
+.pill.cons-pending { background: var(--warn-soft); color: var(--warn); }
+.bc-progress { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 10px 0; }
+.list-item.sent { opacity: .6; }
+
+/* الوثائق الرسمية والتقرير السنوي */
+.official-doc, .annual-report { background: #fff; color: #1d2523; border-radius: 6px; box-shadow: var(--shadow); padding: 18px 16px; margin: 12px 0; }
+.od-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; border-bottom: 2px solid var(--brand); padding-bottom: 10px; font-size: .9rem; }
+.od-head small { color: #66716e; }
+.od-serial { text-align: end; }
+.od-title { text-align: center; color: var(--brand-dark); margin: 18px 0 12px; font-size: 1.5rem; }
+.od-text { line-height: 2.1; font-size: 1.02rem; text-align: justify; }
+.od-sign { display: flex; justify-content: space-between; align-items: flex-start; margin-top: 30px; gap: 10px; font-size: .9rem; }
+.od-sign > div:last-child { text-align: center; }
+.od-stamp { margin-top: 8px; width: 130px; height: 70px; border: 1px dashed #b9b8b0; border-radius: 8px; display: grid; place-items: center; color: #9a9a92; font-size: .75rem; }
+.annual-report h3 { margin: 14px 0 6px; }
+.annual-report .stats .stat { box-shadow: none; border: 1px solid var(--line); background: #fff; }
+.cert-serial { font-size: .8rem; color: #66716e; }
+.rp-beh { margin: 8px 0; font-size: .85rem; }
+
+/* بطاقات الطلاب */
+.id-sheet { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+.id-card { width: 85mm; max-width: 100%; height: 54mm; box-sizing: border-box; border: 1px dashed #9a9a92; border-radius: 8px; padding: 3mm 4mm; background: #fff; color: #1d2523;
+  display: flex; flex-direction: column; gap: 1mm; font-size: 9pt; overflow: hidden; break-inside: avoid; }
+.idc-top { display: flex; align-items: center; gap: 6px; border-bottom: 2px solid var(--brand); padding-bottom: 1.5mm; color: var(--brand-dark); }
+.idc-name { font-weight: 800; font-size: 12pt; margin: 1mm 0; }
+.idc-row { display: flex; justify-content: space-between; gap: 6px; }
+.idc-row span { color: #66716e; }
+.idc-foot { margin-top: auto; font-size: 8pt; color: #66716e; text-align: center; }
+
+@media print {
+  .official-doc, .annual-report { box-shadow: none; margin: 0; padding: 0; }
+  .id-sheet { grid-template-columns: repeat(2, 85mm); gap: 4mm 6mm; justify-content: center; }
+  .print-area .only-print, .only-print.print-area { display: block; }
+}
+html[data-theme="dark"] .official-doc, html[data-theme="dark"] .annual-report { background: #fff; }

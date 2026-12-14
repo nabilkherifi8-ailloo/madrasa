@@ -95,3 +95,40 @@ test('الحساب الموقوف لا يصل إلى شيء', async () => {
   await assertFails(getDoc(doc(d, 'meta/settings')));
   await assertFails(updateDoc(doc(d, 'students/s3'), stamp('off', { fullName: 'x' })));
 });
+
+test('بيانات المدرسة العامة: يقرؤها الجميع ويكتبها المدير فقط', async () => {
+  await assertSucceeds(setDoc(doc(as('admin'), 'school/a1'), stamp('admin', { kind: 'announcement', title: 'إعلان' })));
+  await assertSucceeds(getDoc(doc(as('t1'), 'school/a1')));
+  await assertFails(setDoc(doc(as('t1'), 'school/a2'), stamp('t1', { kind: 'announcement', title: 'x' })));
+  await assertFails(updateDoc(doc(as('t1'), 'school/a1'), stamp('t1', { title: 'x' })));
+  await assertFails(getDoc(doc(as('off'), 'school/a1')));
+  await assertFails(getDoc(doc(as('stranger'), 'school/a1')));
+});
+
+test('قائمة الانتظار للمدير وحده', async () => {
+  await assertSucceeds(setDoc(doc(as('admin'), 'office/w1'), stamp('admin', { kind: 'waitlist', fullName: 'طالب' })));
+  await assertSucceeds(getDoc(doc(as('admin'), 'office/w1')));
+  await assertFails(getDoc(doc(as('t1'), 'office/w1')));
+  await assertFails(setDoc(doc(as('t1'), 'office/w2'), stamp('t1', { kind: 'waitlist', fullName: 'x' })));
+});
+
+test('دفتر التحضير داخل حلقة المعلم فقط', async () => {
+  const d = as('t1');
+  await assertSucceeds(setDoc(doc(d, 'hnotes/n1'), stamp('t1', { kind: 'prep', halaqaId: 'h1', text: 'x' })));
+  await assertSucceeds(getDoc(doc(d, 'hnotes/n1')));
+  await assertSucceeds(updateDoc(doc(d, 'hnotes/n1'), stamp('t1', { done: true })));
+  await assertFails(updateDoc(doc(d, 'hnotes/n1'), stamp('t1', { halaqaId: 'h2' })));
+  await assertFails(setDoc(doc(d, 'hnotes/n2'), stamp('t1', { kind: 'prep', halaqaId: 'h2', text: 'x' })));
+  await assertFails(getDoc(doc(as('t2'), 'hnotes/n1')));
+  await assertSucceeds(getDoc(doc(as('admin'), 'hnotes/n1')));
+});
+
+test('أرشيف الوثائق: الرقم التسلسلي لا يتغيّر', async () => {
+  const d = as('t1');
+  await assertSucceeds(setDoc(doc(d, 'docs/d1'), stamp('t1', { serial: '2026-ABCDEF', type: 'hifz', halaqaId: 'h1', studentId: 's1' })));
+  await assertFails(setDoc(doc(d, 'docs/d2'), stamp('t1', { serial: '2026-XYZXYZ', type: 'enroll', halaqaId: 'h2', studentId: 's2' })));
+  await assertFails(updateDoc(doc(d, 'docs/d1'), stamp('t1', { title: 'x' })));
+  await assertFails(updateDoc(doc(as('admin'), 'docs/d1'), stamp('admin', { serial: '2026-OTHER1' })));
+  await assertSucceeds(updateDoc(doc(as('admin'), 'docs/d1'), stamp('admin', { deleted: true })));
+  await assertFails(getDoc(doc(as('t2'), 'docs/d1')));
+});

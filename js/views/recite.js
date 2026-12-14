@@ -3,7 +3,7 @@ import { db } from '../db.js';
 import { visibleHalaqat, canSeeStudent } from '../session.js';
 import { esc, todayISO, normalizeAr } from '../utils.js';
 import { periodName } from '../constants.js';
-import { icon, pageHead, empty, options } from '../ui.js';
+import { icon, pageHead, empty, options, toast } from '../ui.js';
 import { navigate } from '../app.js';
 import { memorizedFor, amountText, inferDesc } from '../quran.js';
 import { openRecitationForm } from './recite-form.js';
@@ -92,6 +92,7 @@ export async function reciteView(el, { query }) {
       </div>
       <label class="search">${icon('search')}<input id="q" type="search" placeholder="بحث عن طالب…" autocomplete="off"></label>
       <div class="muted small" id="doneCount"></div>
+      <button class="btn secondary" id="quickBtn" type="button">${icon('book')} تسميع سريع بالترتيب</button>
     </div>
     <div class="stu-grid" id="grid"></div>`;
 
@@ -103,15 +104,32 @@ export async function reciteView(el, { query }) {
     if (b) openForm(students.find((s) => s.id === b.dataset.id));
   });
   drawGrid();
-  if (directStudent) openForm(directStudent);
+  const initial = query.type === 'review' && Number(query.h2) >= 1 && Number(query.h2) <= 60
+    ? { type: 'review', from: { hizb: Number(query.h2), thumun: 1 }, to: { hizb: Number(query.h2), thumun: 8 } }
+    : null;
+  if (directStudent) openForm(directStudent, { initial });
 
-  function openForm(s) {
+  // التسميع السريع: المرور على الطلاب بالترتيب (الحاضرون ومن لم يسمّع اليوم)
+  el.querySelector('#quickBtn').onclick = () => {
+    const queue = students.filter((s) => !doneToday(s.id).length && !(att && ['absent', 'excused'].includes(att.records?.[s.id])));
+    if (!queue.length) { toast('كل الطلاب الحاضرين سمّعوا اليوم ✔'); return; }
+    let i = 0;
+    const next = () => {
+      if (i >= queue.length) { toast(`انتهى التسميع السريع: ${queue.length} طالب`); return; }
+      const s = queue[i++];
+      openForm(s, { quick: { pos: i, total: queue.length, onSkip: next, onStop: () => {} }, after: next });
+    };
+    next();
+  };
+
+  function openForm(s, { initial: init, quick, after } = {}) {
     openRecitationForm({
-      student: s, recs: recsBy.get(s.id) || [], date, defaultDesc: halaqaDesc,
+      student: s, recs: recsBy.get(s.id) || [], date, defaultDesc: halaqaDesc, initial: init, quick,
       onSaved: (rec, { deleted }) => {
         const list = (recsBy.get(s.id) || []).filter((r) => r.id !== rec.id);
         recsBy.set(s.id, deleted ? list : [rec, ...list]);
         drawGrid();
+        if (after && !deleted) setTimeout(after, 250);
       },
     });
   }

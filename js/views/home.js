@@ -7,6 +7,10 @@ import { lastBackup } from './settings.js';
 import { periodName, genderGroup } from '../constants.js';
 import { icon, empty } from '../ui.js';
 import { computeAlerts, alertsHtml } from './alerts.js';
+import { activeAnnouncements, todaysTeacherAbsences } from './org.js';
+import { prepFor } from './prep.js';
+
+const READ_KEY = 'madrasa.readAnn';
 
 export async function homeView(el) {
   const u = currentUser();
@@ -22,6 +26,9 @@ export async function homeView(el) {
     .filter((h) => (h.days || []).includes(wd))
     .sort((a, b) => (a.period === b.period ? a.name.localeCompare(b.name, 'ar') : a.period === 'morning' ? -1 : 1));
   const atts = await Promise.all(todays.map((h) => db.getAttendance(h.id, today)));
+  const preps = await Promise.all(todays.map((h) => prepFor(h.id, today)));
+  const prepIdx = {};
+  todays.forEach((h, i) => (prepIdx[h.id] = preps[i]));
 
   const card = (h, att) => {
     const n = countBy[h.id] || 0;
@@ -40,6 +47,7 @@ export async function homeView(el) {
         <div class="count-badge"><b>${n}</b><small>طالب</small></div>
       </div>
       <div class="hc-mid">${attLine}</div>
+      ${(prepIdx[h.id] || []).map((n) => `<a class="prep-line ${n.done ? 'done' : ''}" href="#/prep?h=${h.id}">${icon('book')} ${esc(n.text)}</a>`).join('')}
       <div class="btn-row">
         <a class="btn" href="#/attendance?h=${h.id}">${icon('check')} الحضور</a>
         <a class="btn secondary" href="#/recite?h=${h.id}">${icon('book')} التسميع</a>
@@ -66,6 +74,20 @@ export async function homeView(el) {
   const settings = await db.getSettings();
   const hol = holidayOn(settings, today);
   const lb = lastBackup();
+  // الإعلانات السارية (يمكن إخفاء المقروء على هذا الجهاز)
+  const readAnn = new Set(JSON.parse(localStorage.getItem(READ_KEY) || '[]'));
+  const anns = (await activeAnnouncements()).filter((a) => !readAnn.has(a.id));
+  // غياب المعلمين اليوم: للمدير كلهم، وللمعلم البديل ما يخصّه
+  const tabs = (await todaysTeacherAbsences()).filter((a) => (a.halaqat || []).some((h) => (h.days || []).includes(wd)) || !(a.halaqat || []).length);
+  const myTabs = isAdmin() ? tabs : tabs.filter((a) => a.substituteId === u?.id);
+  const tabsHtml = myTabs.length ? `<section class="card tabs-note"><h3 class="card-title">${icon('user')} ${isAdmin() ? 'معلمون غائبون اليوم' : 'أنت معلم بديل اليوم'}</h3>
+    ${myTabs.map((a) => {
+      const hs = (a.halaqat || []).filter((h) => (h.days || []).includes(wd));
+      return `<div class="small"><b>${esc(tName[a.teacherId] || '—')}</b>${hs.length ? ` — ${hs.map((h) => esc(h.name)).join('، ')}` : ''} · ${a.substituteId ? `البديل: ${esc(tName[a.substituteId] || '')}` : '<span class="warn-text">دون بديل</span>'}</div>`;
+    }).join('')}
+    ${!isAdmin() ? '<p class="muted small">يسجّل المدير الحضور والتسميع لهذه الحلقات، أو ينقلها إليك مؤقتًا.</p>' : '<a class="btn small ghost" href="#/org/tabsence">إدارة الغياب</a>'}</section>` : '';
+  const annHtml = anns.map((a) => `<section class="card ann"><div class="ann-head"><b>${icon('layers')} ${esc(a.title)}</b><button type="button" class="icon-btn" data-read="${a.id}" aria-label="إخفاء">✕</button></div>
+    <p>${esc(a.text).replace(/\n/g, '<br>')}</p><small class="muted">${esc(fmtDate(a.date, { day: 'numeric', month: 'long' }))}</small></section>`).join('');
   const backupDue = isAdmin() && students.length > 0 && (!lb || lb <= addDays(today, -7));
   el.innerHTML = `
     ${settings.demo ? `<div class="demo-note">${icon('layers')} بيانات تجريبية وهمية للتجربة. يمكن مسحها من <a href="#/settings">الإعدادات</a>.</div>` : ''}
@@ -74,7 +96,9 @@ export async function homeView(el) {
       <h1>${esc(fmtDate(today))}</h1>
     </section>
     ${hol ? `<div class="holiday-note">${icon('clock')} اليوم عطلة: <b>${esc(hol.name)}</b></div>` : ''}
+    ${annHtml}
     ${stats}
+    ${tabsHtml}
     ${backupDue ? `<div class="backup-note">${icon('download')} <span>${lb ? `آخر نسخة احتياطية قبل أكثر من أسبوع (${esc(fmtDate(lb, { day: 'numeric', month: 'long' }))}).` : 'لم تُصدَّر أي نسخة احتياطية من هذا الجهاز بعد.'}</span> <a class="btn small" href="#/settings">نسخ الآن</a></div>` : ''}
     ${alerts}
     <h2 class="section-title">حلقات اليوم <small>(${dayName(wd)})</small></h2>
@@ -93,4 +117,9 @@ export async function homeView(el) {
             .join('')}</div></details>`
         : ''
     }`;
+  el.querySelectorAll('[data-read]').forEach((b) => (b.onclick = () => {
+    readAnn.add(b.dataset.read);
+    localStorage.setItem(READ_KEY, JSON.stringify([...readAnn].slice(-200)));
+    b.closest('.ann').remove();
+  }));
 }

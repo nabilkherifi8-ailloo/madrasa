@@ -5,9 +5,11 @@ import { esc, DAYS, daysText } from '../utils.js';
 import { PERIODS, GENDERS, periodName, genderGroup } from '../constants.js';
 import { icon, toast, pageHead, empty, options, confirmBox } from '../ui.js';
 import { navigate } from '../app.js';
+import { capOf } from './org.js';
 
 export async function halaqatView(el) {
-  const [halaqat, teachers, students] = await Promise.all([visibleHalaqat(), db.listTeachers(), db.listStudents()]);
+  const [halaqat, teachers, students, rooms] = await Promise.all([visibleHalaqat(), db.listTeachers(), db.listStudents(), db.listKind('school', 'room')]);
+  const room = Object.fromEntries(rooms.map((r) => [r.id, r]));
   const tName = Object.fromEntries(teachers.map((t) => [t.id, t.name]));
   const count = {};
   students.filter((s) => s.status === 'active').forEach((s) => (count[s.halaqaId] = (count[s.halaqaId] || 0) + 1));
@@ -19,8 +21,8 @@ export async function halaqatView(el) {
         (h) => `<a class="list-item" href="${admin ? `#/halaqat/${h.id}` : `#/students?h=${h.id}`}">
           <span class="li-main"><b>${esc(h.name)}</b>
             <small>${esc(tName[h.teacherId] || 'بدون معلم')} · ${daysText(h.days)}</small>
-            <small>${periodName(h.period)} · ${genderGroup(h.gender)}${h.level ? ` · ${esc(h.level)}` : ''}${h.ageGroup ? ` · ${esc(h.ageGroup)}` : ''}</small></span>
-          <span class="count-badge"><b>${count[h.id] || 0}</b><small>طالب</small></span>
+            <small>${periodName(h.period)}${h.startTime ? ` ${esc(h.startTime)}–${esc(h.endTime || '')}` : ''} · ${genderGroup(h.gender)}${h.level ? ` · ${esc(h.level)}` : ''}${h.ageGroup ? ` · ${esc(h.ageGroup)}` : ''}${room[h.roomId] ? ` · ${esc(room[h.roomId].name)}` : ''}</small></span>
+          <span class="count-badge ${capOf(h, room) && (count[h.id] || 0) > capOf(h, room) ? 'over' : ''}"><b>${count[h.id] || 0}${capOf(h, room) ? `<small>/${capOf(h, room)}</small>` : ''}</b><small>طالب</small></span>
         </a>`
       )
       .join('')}</div>` : empty('لا توجد حلقات بعد.', admin ? '<a class="btn" href="#/halaqat/new">إنشاء أول حلقة</a>' : '')}`;
@@ -32,7 +34,7 @@ export async function halaqaFormView(el, { params }) {
     return;
   }
   const id = params[0];
-  const teachers = await db.listTeachers();
+  const [teachers, rooms] = await Promise.all([db.listTeachers(), db.listKind('school', 'room')]);
   const h = (id && (await db.getHalaqa(id))) || { name: '', teacherId: teachers[0]?.id, days: [], period: 'evening', gender: 'm', level: '', ageGroup: '' };
   const studentsIn = id ? (await db.listStudents({ halaqaId: id })).length : 0;
 
@@ -51,6 +53,15 @@ export async function halaqaFormView(el, { params }) {
         <label class="field grow"><span>المستوى</span><input name="level" value="${esc(h.level)}" list="levels" placeholder="مبتدئ، متوسط…"></label>
         <label class="field grow"><span>الفئة العمرية</span><input name="ageGroup" value="${esc(h.ageGroup)}" list="ages" placeholder="10–13 سنة"></label>
       </div>
+      <div class="field-row">
+        <label class="field grow"><span>من الساعة</span><input type="time" name="startTime" value="${esc(h.startTime || '')}"></label>
+        <label class="field grow"><span>إلى الساعة</span><input type="time" name="endTime" value="${esc(h.endTime || '')}"></label>
+      </div>
+      <div class="field-row">
+        <label class="field grow"><span>القاعة</span><select name="roomId">${options(rooms.map((r) => ({ v: r.id, n: r.name + (r.capacity ? ` (${r.capacity})` : '') })), h.roomId || '', { empty: '— بدون —' })}</select></label>
+        <label class="field grow"><span>السعة القصوى</span><input type="number" name="capacity" min="0" max="200" inputmode="numeric" value="${esc(h.capacity || '')}" placeholder="عدد الطلاب"></label>
+      </div>
+      ${rooms.length ? '' : '<small class="muted">لإضافة القاعات: المزيد ← شؤون المدرسة ← القاعات.</small>'}
       <datalist id="levels"><option>تمهيدي</option><option>مبتدئ</option><option>متوسط</option><option>متقدم</option></datalist>
       <datalist id="ages"><option>6–9 سنوات</option><option>10–13 سنة</option><option>14–17 سنة</option><option>بالغون</option></datalist>
       <div class="form-actions"><button class="btn grow" type="submit">${icon('check')} حفظ</button></div>
@@ -63,7 +74,8 @@ export async function halaqaFormView(el, { params }) {
     const fd = new FormData(form);
     const days = fd.getAll('days').map(Number);
     if (!days.length) return toast('اختر يومًا واحدًا على الأقل', 'err');
-    const data = { ...h, ...Object.fromEntries(fd), days, name: fd.get('name').trim() };
+    const data = { ...h, ...Object.fromEntries(fd), days, name: fd.get('name').trim(), capacity: Number(fd.get('capacity')) || null };
+    if (data.startTime && data.endTime && data.endTime <= data.startTime) return toast('وقت النهاية قبل البداية', 'err');
     await db.saveHalaqa(data);
     toast('تم حفظ الحلقة ✔');
     navigate('#/halaqat');

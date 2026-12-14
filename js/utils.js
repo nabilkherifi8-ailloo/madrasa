@@ -161,3 +161,28 @@ export function normalizeAr(s) {
     .toLowerCase()
     .trim();
 }
+
+// مكتبة SheetJS (إصدار محدد) تُحمَّل عند الحاجة فقط
+export const SHEETJS = 'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';
+
+/**
+ * تصدير Excel منسّق: ورقة من اليمين إلى اليسار، عرض أعمدة مناسب، وتصفية على سطر العناوين.
+ * sheets: [{ name, rows }] — rows: مصفوفة أسطر، أولها العناوين.
+ */
+export async function downloadXlsx(filename, sheets) {
+  if (!window.XLSX) await loadScript(SHEETJS);
+  const X = window.XLSX;
+  const wb = X.utils.book_new();
+  for (const { name, rows } of sheets) {
+    const ws = X.utils.aoa_to_sheet(rows);
+    const n = Math.max(...rows.map((r) => r.length));
+    ws['!cols'] = Array.from({ length: n }, (_, c) => ({
+      wch: Math.min(50, Math.max(6, ...rows.map((r) => String(r[c] ?? '').length + 2))),
+    }));
+    if (rows.length > 1) ws['!autofilter'] = { ref: X.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: rows.length - 1, c: n - 1 } }) };
+    X.utils.book_append_sheet(wb, ws, String(name).replace(/[\\/?*[\]:]/g, ' ').slice(0, 31));
+  }
+  wb.Workbook = { Views: [{ RTL: true }] };
+  const data = X.write(wb, { type: 'array', bookType: 'xlsx', compression: true });
+  download(filename, new Blob([data], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+}

@@ -2,9 +2,10 @@
 import { db } from '../db.js';
 import { isAdmin, visibleHalaqat, visibleStudents, canSeeStudent, perms } from '../session.js';
 import { esc, todayISO, normalizeAr, ageFrom } from '../utils.js';
-import { GENDERS, STATUSES, statusName } from '../constants.js';
+import { GENDERS, STATUSES, statusName, LEAVE_REASONS } from '../constants.js';
 import { icon, toast, pageHead, empty, options, confirmBox } from '../ui.js';
 import { navigate } from '../app.js';
+import { capOf } from './org.js';
 import { memorizedFor, amountText } from '../quran.js';
 
 const FKEY = 'madrasa.studentFilter';
@@ -97,7 +98,7 @@ export async function studentFormView(el, { params, query }) {
       <div class="field-row">
         <label class="field grow"><span>الحلقة *</span>
           <select name="halaqaId" required ${canChangeHalaqa ? '' : 'disabled'}>${options(hList.map((h) => ({ v: h.id, n: h.name })), s.halaqaId)}</select>
-          ${canChangeHalaqa ? '' : '<small class="muted">تغيير الحلقة للمدير فقط</small>'}
+          ${canChangeHalaqa ? '<small class="muted" id="capInfo"></small>' : '<small class="muted">تغيير الحلقة للمدير فقط</small>'}
         </label>
         <label class="field"><span>الجنس</span><select name="gender">${options(GENDERS, s.gender)}</select></label>
       </div>
@@ -108,8 +109,19 @@ export async function studentFormView(el, { params, query }) {
       <label class="field"><span>اسم الولي</span><input name="guardianName" value="${esc(s.guardianName)}"></label>
       <label class="field"><span>هاتف الولي</span><input name="guardianPhone" type="tel" inputmode="tel" dir="ltr" placeholder="0550 12 34 56" value="${esc(s.guardianPhone)}"></label>
       <div class="field-row">
-        <label class="field grow"><span>الحالة</span><select name="status">${options(STATUSES, s.status)}</select></label>
+        <label class="field grow"><span>خطة الحفظ الأسبوعية</span><select name="weeklyGoal">${options(GOALS, s.weeklyGoal || '', { empty: 'بدون خطة' })}</select></label>
         <label class="field grow"><span>هدف الحفظ الشهري</span><select name="monthlyGoal">${options(GOALS, s.monthlyGoal || '', { empty: 'بدون هدف' })}</select></label>
+      </div>
+      <label class="field"><span>الحالة</span><select name="status" id="stSel">${options(STATUSES, s.status)}</select></label>
+      <div class="sub-fields" id="leaveBox" ${s.status === 'inactive' ? '' : 'hidden'}>
+        <div class="field-row">
+          <label class="field grow"><span>تاريخ الانقطاع</span><input type="date" name="leftAt" value="${esc(s.leftAt || todayISO())}"></label>
+          <label class="field grow"><span>السبب</span><select name="leaveReason">${options(LEAVE_REASONS, s.leaveReason || 'unknown')}</select></label>
+        </div>
+        <label class="field"><span>تفصيل (اختياري)</span><input name="leaveNote" maxlength="120" value="${esc(s.leaveNote || '')}"></label>
+      </div>
+      <div class="sub-fields" id="gradBox" ${s.status === 'graduated' ? '' : 'hidden'}>
+        <label class="field"><span>تاريخ الختم</span><input type="date" name="graduatedAt" value="${esc(s.graduatedAt || todayISO())}"></label>
       </div>
       <label class="field"><span>ملاحظات</span><textarea name="notes" rows="2">${esc(s.notes)}</textarea></label>
       <div class="form-actions">
@@ -120,15 +132,42 @@ export async function studentFormView(el, { params, query }) {
     </form>`;
 
   const form = el.querySelector('#f');
+  // الطاقة الاستيعابية: عدد الطلاب النشطين مقابل سعة الحلقة (أو قاعتها)
+  const [allSt, rooms] = await Promise.all([db.listStudents(), db.listKind('school', 'room')]);
+  const roomById = Object.fromEntries(rooms.map((r) => [r.id, r]));
+  const capState = (hid) => {
+    const h = hList.find((x) => x.id === hid);
+    const cap = h ? capOf(h, roomById) : 0;
+    const n = allSt.filter((x) => x.halaqaId === hid && x.status === 'active' && x.id !== s.id).length;
+    return { cap, n, full: cap > 0 && n >= cap };
+  };
+  const showCap = () => {
+    const box = form.querySelector('#capInfo');
+    if (!box) return;
+    const c = capState(form.halaqaId.value);
+    box.textContent = c.cap ? `في الحلقة ${c.n} طالب من ${c.cap}${c.full ? ' — ممتلئة' : ''}` : '';
+    box.className = c.full ? 'bad-text small' : 'muted';
+  };
+  form.halaqaId.addEventListener('change', showCap);
+  showCap();
+  form.querySelector('#stSel').onchange = (e) => {
+    form.querySelector('#leaveBox').hidden = e.target.value !== 'inactive';
+    form.querySelector('#gradBox').hidden = e.target.value !== 'graduated';
+  };
   let again = false;
   form.querySelectorAll('[type=submit]').forEach((b) => b.addEventListener('click', () => (again = !!b.dataset.again)));
   form.onsubmit = async (e) => {
     e.preventDefault();
     const fd = Object.fromEntries(new FormData(form));
-    const data = { ...s, ...fd, fullName: fd.fullName.trim().replace(/\s+/g, ' '), monthlyGoal: Number(fd.monthlyGoal) || 0 };
+    const data = { ...s, ...fd, fullName: fd.fullName.trim().replace(/\s+/g, ' '), monthlyGoal: Number(fd.monthlyGoal) || 0, weeklyGoal: Number(fd.weeklyGoal) || 0 };
+    if (data.status !== 'inactive') { delete data.leftAt; delete data.leaveReason; delete data.leaveNote; }
+    if (data.status !== 'graduated') delete data.graduatedAt;
     if (!canChangeHalaqa) data.halaqaId = s.halaqaId;
     if (!data.fullName) return toast('اكتب الاسم', 'err');
     if (!data.halaqaId) return toast('اختر الحلقة', 'err');
+    if ((!id || data.halaqaId !== s.halaqaId) && data.status === 'active' && capState(data.halaqaId).full) {
+      if (!(await confirmBox('الحلقة بلغت سعتها القصوى. هل تريد إضافة الطالب رغم ذلك؟ (يمكن وضعه في قائمة الانتظار من شؤون المدرسة)'))) return;
+    }
     const all = await db.listStudents({ halaqaId: data.halaqaId });
     if (all.some((x) => x.id !== data.id && normalizeAr(x.fullName) === normalizeAr(data.fullName))) {
       if (!(await confirmBox('يوجد طالب بالاسم نفسه في هذه الحلقة. هل تريد المتابعة؟'))) return;
@@ -150,7 +189,7 @@ export async function studentFormView(el, { params, query }) {
   el.querySelector('#del')?.addEventListener('click', async () => {
     if (!(await confirmBox(`حذف ${s.fullName} نهائيًا؟ (يُفضّل تغيير الحالة إلى «منقطع» بدل الحذف للحفاظ على السجل)`))) return;
     await db.deleteStudent(id);
-    toast('تم الحذف');
+    toast(`حُذف ${s.fullName}`, 'ok', { undo: async () => { await db.restore('students', s); navigate(`#/students/${s.id}`); } });
     navigate('#/students');
   });
 }
