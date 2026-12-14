@@ -1,5 +1,6 @@
 // الوثائق الرسمية (شهادة تسجيل، شهادة مواظبة) وأرشيف الوثائق الصادرة برقم تسلسلي، وبطاقة الطالب
 import { db } from '../db.js';
+import { logoImg } from '../brand.js';
 import { canSeeStudent, visibleHalaqat, visibleStudents } from '../session.js';
 import { esc, fmtDate, fmtShort, todayISO, addDays, normalizeAr, daysText, timeRangeText } from '../utils.js';
 import { icon, toast, pageHead, empty, options } from '../ui.js';
@@ -47,7 +48,7 @@ function docBody(d, settings) {
   return `<article class="official-doc">
     <header class="od-head">
       <div><b>${esc(settings.schoolName)}</b>${settings.address ? `<br><small>${esc(settings.address)}</small>` : ''}${settings.supervisor ? `<br><small>تحت إشراف: ${esc(settings.supervisor)}</small>` : ''}</div>
-      <img src="icons/icon.svg" alt="" width="56" height="56">
+      ${logoImg(settings, 56)}
       <div class="od-serial">رقم: <b dir="ltr">${esc(d.serial)}</b><br><small>${esc(fmtShort(d.date))}</small></div>
     </header>
     <h2 class="od-title">${esc(docTypeName(d.type))}</h2>
@@ -143,7 +144,7 @@ export async function idCardsView(el, { query: q = {} }) {
   const card = (s) => {
     const hh = hById[s.halaqaId];
     return `<div class="id-card">
-      <div class="idc-top"><img src="icons/icon.svg" alt="" width="30" height="30"><b>${esc(settings.schoolName)}</b></div>
+      <div class="idc-top">${logoImg(settings, 30)}<b>${esc(settings.schoolName)}</b></div>
       <div class="idc-name">${esc(s.fullName)}</div>
       <div class="idc-row"><span>الحلقة</span><b>${esc(hh?.name || '')}</b></div>
       <div class="idc-row"><span>الأيام</span><b>${esc(hh ? daysText(hh.days) : '')}</b></div>

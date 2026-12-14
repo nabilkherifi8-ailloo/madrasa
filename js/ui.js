@@ -1,5 +1,6 @@
 // عناصر واجهة مشتركة: تنبيه، نافذة سفلية، أيقونات، قوائم اختيار
 import { esc } from './utils.js';
+import { art } from './look.js';
 
 let toastTimer;
 export function toast(msg, kind = 'ok', { undo } = {}) {
@@ -142,7 +143,8 @@ export function empty(text, actionHtml = '', ic) {
     else if (/✔|الحمد لله|ما شاء الله/.test(text)) { ic = 'check'; tone = 'ok'; }
     else ic = 'book';
   }
-  return `<div class="empty ${tone}"><div class="empty-icon">${icon(ic)}</div><p>${esc(text)}</p>${actionHtml ? `<div class="empty-act">${actionHtml}</div>` : ''}</div>`;
+  const pic = { search: 'lamp', lock: 'geo', check: 'star', award: 'star', calendar: 'star' }[ic] || 'rahl';
+  return `<div class="empty ${tone}"><div class="empty-icon">${art(pic)}</div><p>${esc(text)}</p>${actionHtml ? `<div class="empty-act">${actionHtml}</div>` : ''}</div>`;
 }
 
 /** اهتزاز خفيف (إن دعمه الجهاز) */

@@ -1,18 +1,20 @@
 // شاشة الدخول، وإنشاء حساب المدير عند أول استعمال
 import { esc } from '../utils.js';
 import { db } from '../db.js';
+import { logoImg } from '../brand.js';
 import { APP_VERSION } from './settings.js';
 import { icon, toast, promptBox } from '../ui.js';
 import { setMode } from '../session.js';
 import { signIn, resetPassword, isSetupDone, setupFirstAdmin, authErrorText } from '../cloud.js';
 
 export async function loginView(el, { message } = {}) {
-  let school = 'المدرسة القرآنية';
-  try { school = (await db.getSettings())?.schoolName || school; } catch { /* قاعدة البيانات غير جاهزة */ }
+  let st = {};
+  try { st = (await db.getSettings()) || {}; } catch { /* قاعدة البيانات غير جاهزة */ }
+  const school = st.schoolName || localStorage.getItem('madrasa.schoolName') || 'المدرسة القرآنية';
   el.innerHTML = `
     <div class="auth-wrap">
       <section class="auth-hero">
-        <div class="auth-logo"><img src="icons/icon.svg" alt="" width="64" height="64"></div>
+        <div class="auth-logo">${logoImg(st, 64)}</div>
         <h1>${esc(school)}</h1>
         <p>منصة تسيير الحلقات القرآنية</p>
         <div class="hero-meta">

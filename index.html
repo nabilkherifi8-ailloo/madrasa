@@ -20,13 +20,22 @@
         document.documentElement.dataset.theme = d ? 'dark' : 'light';
         var f = localStorage.getItem('madrasa.fontSize');
         if (f && f !== 'm') document.documentElement.dataset.fs = f;
+        var bc = localStorage.getItem('madrasa.brandCss');
+        if (bc) { var st = document.createElement('style'); st.id = 'brandStyle'; st.textContent = bc; document.head.appendChild(st); }
       } catch (e) {}
     })();
   </script>
 </head>
 <body>
+  <div id="splash" aria-hidden="true"><img id="splashLogo" src="icons/icon.svg" alt="" width="88" height="88"><b id="splashName">المدرسة القرآنية</b><span class="splash-dots"><i></i><i></i><i></i></span></div>
+  <script>
+    try {
+      var lg = localStorage.getItem('madrasa.logo'); if (lg) document.getElementById('splashLogo').src = lg;
+      var nm = localStorage.getItem('madrasa.schoolName'); if (nm) document.getElementById('splashName').textContent = nm;
+    } catch (e) {}
+  </script>
   <header class="topbar">
-    <a href="#/" class="brand"><img src="icons/icon.svg" alt="" width="30" height="30"><span id="schoolName">المدرسة القرآنية</span></a>
+    <a href="#/" class="brand"><img data-logo src="icons/icon.svg" alt="" width="30" height="30"><span id="schoolName">المدرسة القرآنية</span></a>
     <button id="syncBtn" class="sync-chip" type="button" hidden></button>
     <button id="userBtn" class="user-chip" type="button" aria-label="تبديل المستخدم"></button>
   </header>

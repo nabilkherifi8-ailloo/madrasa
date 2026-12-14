@@ -3,33 +3,52 @@ import { db } from '../db.js';
 import { isAdmin, visibleHalaqat, visibleStudents, canSeeStudent, perms } from '../session.js';
 import { esc, todayISO, normalizeAr, ageFrom } from '../utils.js';
 import { GENDERS, STATUSES, statusName, LEAVE_REASONS } from '../constants.js';
-import { icon, toast, pageHead, empty, options, confirmBox } from '../ui.js';
+import { icon, toast, pageHead, empty, options, confirmBox, buzz } from '../ui.js';
+import { ringAvatar, hDot } from '../look.js';
+import { bindLongPress } from './quick-menu.js';
 import { navigate } from '../app.js';
 import { capOf } from './org.js';
 import { memorizedFor, amountText } from '../quran.js';
 
 const FKEY = 'madrasa.studentFilter';
 
-export async function studentsView(el, { query }) {
+/** الحرف الأول للفهرس (توحيد الهمزات) */
+const letterOf = (name) => {
+  const c = String(name || '').trim().replace(/^ال(?=\S{3})/, '').charAt(0);
+  return ({ 'أ': 'ا', 'إ': 'ا', 'آ': 'ا', 'ٱ': 'ا', 'ة': 'ه', 'ى': 'ي' })[c] || c || '؟';
+};
+
+export async function studentsView(el, { query = {} } = {}) {
   const [halaqat, students, recs] = await Promise.all([visibleHalaqat(), visibleStudents(), db.listRecitations()]);
-  const hName = Object.fromEntries(halaqat.map((h) => [h.id, h.name]));
+  const hById = Object.fromEntries(halaqat.map((h) => [h.id, h]));
   const recBy = new Map();
   recs.forEach((r) => { if (!recBy.has(r.studentId)) recBy.set(r.studentId, []); recBy.get(r.studentId).push(r); });
   const mem = new Map(students.map((s) => [s.id, memorizedFor(s, recBy.get(s.id) || []).size]));
 
   const saved = JSON.parse(sessionStorage.getItem(FKEY) || '{}');
   const f = { q: saved.q || '', h: query.h ?? saved.h ?? '', st: saved.st ?? 'active' };
+  const chip = (attr, v, label, on, extra = '') => `<button type="button" class="fchip ${on ? 'on' : ''}" data-${attr}="${esc(v)}" ${extra}>${label}</button>`;
 
   el.innerHTML = `${pageHead('الطلاب', { actions: `<a class="btn small" href="#/students/new${f.h ? `?h=${f.h}` : ''}" id="addBtn">${icon('plus')} إضافة</a>` })}
-    <div class="card filters">
+    <div class="card filters stu-filters">
       <label class="search">${icon('search')}<input id="q" type="search" placeholder="بحث بالاسم أو اسم الولي أو الهاتف…" value="${esc(f.q)}" autocomplete="off"></label>
-      <div class="field-row">
-        <select id="h" aria-label="الحلقة">${options(halaqat.map((h) => ({ v: h.id, n: h.name })), f.h, { empty: 'كل الحلقات' })}</select>
-        <select id="st" aria-label="الحالة">${options(STATUSES, f.st, { empty: 'كل الحالات' })}</select>
-      </div>
+      ${halaqat.length > 1 ? `<div class="fchips" id="hChips" role="group" aria-label="الحلقة">${chip('h', '', 'كل الحلقات', !f.h)}${halaqat.map((h) => chip('h', h.id, `${hDot(h)} ${esc(h.name)}`, f.h === h.id)).join('')}</div>` : ''}
+      <div class="fchips" id="stChips" role="group" aria-label="الحالة">${STATUSES.map((x) => chip('st', x.v, esc(x.n), f.st === x.v)).join('')}${chip('st', '', 'الكل', !f.st)}</div>
     </div>
     <div class="muted small" id="count"></div>
-    <div class="list" id="list"></div>`;
+    <div class="stu-wrap"><div class="list" id="list"></div><nav class="az" id="az" aria-label="الفهرس الأبجدي"></nav></div>`;
+
+  const item = (s) => {
+    const age = ageFrom(s.birthDate);
+    const h = hById[s.halaqaId];
+    const n = mem.get(s.id) || 0;
+    return `<a class="list-item" href="#/students/${s.id}" data-sid="${s.id}">
+      ${ringAvatar(s.fullName, (n / 480) * 100, { cls: s.gender === 'f' ? 'f' : '' })}
+      <span class="li-main"><b>${esc(s.fullName)}</b>
+        <small>${h ? `${hDot(h)} ${esc(h.name)}` : 'بدون حلقة'}${age != null ? ` · ${age} سنة` : ''}${s.status !== 'active' ? ` · <span class="warn-text">${statusName(s.status)}</span>` : ''}</small></span>
+      <span class="li-side">${n ? amountText(n) : ''}</span>
+    </a>`;
+  };
 
   const draw = () => {
     sessionStorage.setItem(FKEY, JSON.stringify(f));
@@ -41,27 +60,48 @@ export async function studentsView(el, { query }) {
       (digits.length >= 3 && (s.guardianPhone || '').replace(/\D/g, '').includes(digits));
     const list = students.filter((s) => (!f.h || s.halaqaId === f.h) && (!f.st || s.status === f.st) && match(s));
     el.querySelector('#count').textContent = `${list.length} طالب`;
-    el.querySelector('#list').innerHTML = list.length
-      ? list
-          .slice(0, 400)
-          .map((s) => {
-            const age = ageFrom(s.birthDate);
-            return `<a class="list-item" href="#/students/${s.id}">
-              <span class="avatar ${s.gender === 'f' ? 'f' : ''}">${esc(s.fullName.slice(0, 1))}</span>
-              <span class="li-main"><b>${esc(s.fullName)}</b>
-                <small>${esc(hName[s.halaqaId] || 'بدون حلقة')}${age != null ? ` · ${age} سنة` : ''}${s.status !== 'active' ? ` · <span class="warn-text">${statusName(s.status)}</span>` : ''}</small></span>
-              <span class="li-side">${mem.get(s.id) ? amountText(mem.get(s.id)) : ''}</span>
-            </a>`;
-          })
-          .join('')
-      : empty(students.length ? 'لا يوجد طلاب مطابقون للبحث.' : 'لا يوجد طلاب بعد.', students.length ? '' : '<a class="btn" href="#/students/new">إضافة أول طالب</a>', students.length ? 'search' : 'users');
-    const add = el.querySelector('#addBtn');
-    add.href = `#/students/new${f.h ? `?h=${f.h}` : ''}`;
+    const box = el.querySelector('#list');
+    const az = el.querySelector('#az');
+    // الفهرس الأبجدي: عند قائمة طويلة دون بحث
+    const grouped = !f.q && list.length > 25;
+    if (!list.length) {
+      box.innerHTML = empty(students.length ? 'لا يوجد طلاب مطابقون للبحث.' : 'لا يوجد طلاب بعد.', students.length ? '' : '<a class="btn" href="#/students/new">إضافة أول طالب</a>', students.length ? 'search' : 'users');
+      az.innerHTML = '';
+    } else if (grouped) {
+      const groups = new Map();
+      list.forEach((s) => { const L = letterOf(s.fullName); if (!groups.has(L)) groups.set(L, []); groups.get(L).push(s); });
+      const letters = [...groups.keys()].sort((a, b) => a.localeCompare(b, 'ar'));
+      box.innerHTML = letters.map((L) => `<h4 class="az-head" id="az-${L}">${L}</h4>${groups.get(L).map(item).join('')}`).join('');
+      az.innerHTML = letters.map((L) => `<button type="button" data-l="${L}">${L}</button>`).join('');
+    } else {
+      box.innerHTML = list.slice(0, 400).map(item).join('');
+      az.innerHTML = '';
+    }
+    el.querySelector('#addBtn').href = `#/students/new${f.h ? `?h=${f.h}` : ''}`;
+    const cur = location.hash.match(/^#\/students\/([\w-]+)$/)?.[1];
+    if (cur) box.querySelector(`[data-sid="${cur}"]`)?.classList.add('selected');
   };
+  const chips = (id, key) => el.querySelector(id)?.addEventListener('click', (e) => {
+    const b = e.target.closest('.fchip'); if (!b) return;
+    f[key] = b.dataset[key];
+    el.querySelectorAll(`${id} .fchip`).forEach((x) => x.classList.toggle('on', x === b));
+    draw();
+  });
+  chips('#hChips', 'h');
+  chips('#stChips', 'st');
   el.querySelector('#q').oninput = (e) => { f.q = e.target.value; draw(); };
-  el.querySelector('#h').onchange = (e) => { f.h = e.target.value; draw(); };
-  el.querySelector('#st').onchange = (e) => { f.st = e.target.value; draw(); };
+  el.querySelector('#az').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-l]'); if (!b) return;
+    const head = el.querySelector(`#az-${CSS.escape(b.dataset.l)}`);
+    if (!head) return;
+    const top = head.getBoundingClientRect().top + scrollY - 70;
+    const pane = head.closest('.split-list');
+    if (pane) head.scrollIntoView({ block: 'start' }); else window.scrollTo({ top });
+    buzz(6);
+  });
+  bindLongPress(el.querySelector('#list'));
   draw();
+  if (query.focus) el.querySelector('#q').focus();
 }
 
 const GOALS = [1, 2, 4, 6, 8, 12, 16, 24, 32].map((n) => ({ v: n, n: amountText(n) }));

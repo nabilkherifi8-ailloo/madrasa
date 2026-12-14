@@ -1,5 +1,7 @@
 // التقارير (المرحلة الرابعة): نظرة عامة، ترتيب الحلقات، الغياب، تقدّم الطلاب، التقرير الشهري
 import { db } from '../db.js';
+import { logoImg } from '../brand.js';
+import { hDot, hColor } from '../look.js';
 import { isAdmin, visibleHalaqat, visibleStudents } from '../session.js';
 import { esc, fmtDate, fmtShort, todayISO, toCSV, download, downloadXlsx, addDays } from '../utils.js';
 import { icon, pageHead, empty, options, toast } from '../ui.js';
@@ -224,7 +226,7 @@ async function ranking(box, q, halaqatAll) {
       <thead><tr><th>#</th><th>الحلقة</th><th>الطلاب</th><th>حفظ جديد (ثمن)</th><th>معدّل/طالب</th><th>الحضور</th><th>معدّل المحفوظ (حزب)</th></tr></thead>
       <tbody>${rows.map((r, i) => `<tr>
         <td class="rank">${medal(i)}</td>
-        <td><b>${esc(r.h.name)}</b><small class="muted d-block">${esc(tName[r.h.teacherId] || '')}</small></td>
+        <td><b>${hDot(r.h)} ${esc(r.h.name)}</b><small class="muted d-block">${esc(tName[r.h.teacherId] || '')}</small></td>
         <td>${r.count}</td><td>${r.newT}</td><td>${r.avgNew}</td>
         <td>${pct(r.rate)}<small class="muted d-block">${r.sessions} حصة</small></td><td>${r.avgTotal}</td></tr>`).join('')}</tbody>
     </table></div>
@@ -364,7 +366,7 @@ async function monthly(box, q, halaqatAll) {
     const beh = BEHAVIOR.map((b) => ({ b, n: attM.filter((a) => a.behavior?.[s.id] === b.v).length })).filter((x) => x.n);
     return `<article class="report-page">
       <header class="rp-head">
-        <img src="icons/icon.svg" alt="" width="46" height="46">
+        ${logoImg(d.settings, 46)}
         <div><h2>${esc(d.settings.schoolName)}</h2><div>التقرير الشهري لولي الأمر — ${esc(monthName(ym))}</div></div>
       </header>
       <table class="rp-info"><tr><th>الطالب</th><td>${esc(s.fullName)}</td><th>الحلقة</th><td>${esc(halaqa?.name || '')}</td></tr>
@@ -502,7 +504,7 @@ async function annual(box, q, halaqatAll) {
     </form>
     <article class="annual-report">
       <header class="od-head"><div><b>${esc(s.schoolName)}</b>${s.address ? `<br><small>${esc(s.address)}</small>` : ''}</div>
-        <img src="icons/icon.svg" alt="" width="48" height="48"><div>${s.supervisor ? `إلى: ${esc(s.supervisor)}` : ''}</div></header>
+        ${logoImg(s, 48)}<div>${s.supervisor ? `إلى: ${esc(s.supervisor)}` : ''}</div></header>
       <h2 class="od-title">التقرير السنوي ${y ? esc(y.name) : ''}</h2>
       <p class="muted small center">من ${esc(fmtDate(from))} إلى ${esc(fmtDate(to))}</p>
       <section class="stats">

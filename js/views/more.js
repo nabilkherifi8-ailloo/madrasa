@@ -4,6 +4,7 @@ import { db } from '../db.js';
 import { APP_VERSION } from './settings.js';
 import { esc } from '../utils.js';
 import { icon, pageHead } from '../ui.js';
+import { orn } from '../look.js';
 import { roleName } from '../constants.js';
 import { THEMES, FONT_SIZES, getTheme, getFontSize, setTheme, setFontSize } from '../prefs.js';
 
@@ -43,6 +44,7 @@ export async function moreView(el) {
       admin && tile('#/settings', 'settings', 'الإعدادات', 'المدرسة، العطل، النسخ الاحتياطي'),
       tile('#/guide', 'help', 'دليل الاستخدام', 'شرح مختصر لكل شاشة', 't-info'),
     ])}
+    ${orn()}
     <section class="card">
       <h3 class="card-title">${icon('sun')} العرض على هذا الجهاز</h3>
       <div class="muted small">المظهر</div>

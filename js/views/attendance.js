@@ -1,5 +1,6 @@
 // الحضور: نقرة على الطالب تبدّل حالته، والحفظ دفعة واحدة
 import { db } from '../db.js';
+import { hColor } from '../look.js';
 import { currentUser, visibleHalaqat } from '../session.js';
 import { esc, todayISO, fmtDate, waLink, parseISO } from '../utils.js';
 import { ATT, attName, nextAtt, periodName, BEHAVIOR, behaviorName, nextBehavior } from '../constants.js';
@@ -32,7 +33,7 @@ export async function attendanceView(el, { query }) {
       <p class="muted">اختر الحلقة:</p>
       <div class="list">${sorted
         .map(
-          (h) => `<a class="list-item" href="#/attendance?h=${h.id}">
+          (h) => `<a class="list-item hc-stripe" style="--hc:${hColor(h)}" href="#/attendance?h=${h.id}">
             <span class="li-main"><b>${esc(h.name)}</b><small>${periodName(h.period)}</small></span>
             ${h.days?.includes(wd) ? '<span class="pill ok">اليوم</span>' : ''}
             ${icon('back', 'flip')}

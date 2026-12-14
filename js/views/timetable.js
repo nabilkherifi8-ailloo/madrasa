@@ -1,5 +1,6 @@
 // جدول الحصص الأسبوعي: الحلقات حسب الأيام، مع كشف تعارض القاعات والمعلمين وتجاوز السعة
 import { db } from '../db.js';
+import { hColor } from '../look.js';
 import { isAdmin, visibleHalaqat } from '../session.js';
 import { esc, DAYS } from '../utils.js';
 import { icon, pageHead, empty, options } from '../ui.js';
@@ -57,7 +58,7 @@ export async function timetableView(el, { query: q = {} }) {
           const cap = capOf(h, room);
           const rc = Number(room[h.roomId]?.capacity) || 0;
           const n = count[h.id] || 0;
-          return `<div class="tt-row ${bad.has(`${d.v}_${h.id}`) ? 'conflict' : ''}">
+          return `<div class="tt-row ${bad.has(`${d.v}_${h.id}`) ? 'conflict' : ''}" style="--hc:${hColor(h)}">
             <span class="tt-time">${h.startTime ? `${esc(h.startTime)}<small>${esc(h.endTime || '')}</small>` : `<small>${periodName(h.period)}</small>`}</span>
             <span class="li-main"><b>${esc(h.name)}</b><small>${esc(tName[h.teacherId] || '—')} · ${room[h.roomId] ? esc(room[h.roomId].name) : 'بدون قاعة'} · ${n}${cap ? `/${cap}` : ''} طالب
               ${rc && n > rc ? ' · <b class="bad-text">العدد أكبر من سعة القاعة</b>' : cap && n > cap ? ' · <b class="bad-text">تجاوز السعة</b>' : ''}</small></span>

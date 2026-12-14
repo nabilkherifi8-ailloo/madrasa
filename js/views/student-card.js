@@ -1,5 +1,6 @@
 // بطاقة الطالب: المحفوظ، خريطة الأحزاب، الحضور، السجلات، مراسلة الولي
 import { db } from '../db.js';
+import { ringAvatar, orn } from '../look.js';
 import { canSeeStudent, currentUser } from '../session.js';
 import { esc, fmtShort, fmtDate, ageFrom, waLink, toIntlPhone, todayISO, addDays } from '../utils.js';
 import { gradeName, recTypeName, attName, genderName, statusName, resultName, ATT, mistakeName, leaveReasonName, behaviorName } from '../constants.js';
@@ -61,11 +62,14 @@ export async function studentCardView(el, { params, query }) {
       ? `<a class="btn wa" href="${esc(waLink(s.guardianPhone, text))}" target="_blank" rel="noopener">${icon('whatsapp')} ${label}</a>`
       : `<button class="btn wa" disabled title="${esc(phoneOk ? why : 'لا يوجد رقم هاتف صالح للولي')}">${icon('whatsapp')} ${label}</button>`;
 
+  const revDays = new Map(rev.map((r) => [r.hizb, r.days]));
   const mapCells = sum.counts
     .map((n, i) => {
       const h = i + 1;
-      const cls = n === THUMUNS ? 'full' : n ? 'part' : '';
-      return `<button type="button" class="hz ${cls}" data-h="${h}" style="--p:${(n / THUMUNS) * 100}%" aria-label="${hizbLabel(h)}: ${n} من 8">${h}</button>`;
+      // المكتمل: داكن إن رُوجع ضمن الدورة، وفاتح بإطار ذهبي إن تأخرت مراجعته
+      const stale = n === THUMUNS && !(revDays.get(h) <= cycle);
+      const cls = n === THUMUNS ? (stale ? 'full stale' : 'full') : n ? 'part' : '';
+      return `<button type="button" class="hz ${cls}" data-h="${h}" style="--p:${(n / THUMUNS) * 100}%" aria-label="${hizbLabel(h)}: ${n} من 8${stale ? '، يحتاج مراجعة' : ''}">${h}</button>`;
     })
     .join('');
 
@@ -106,7 +110,7 @@ export async function studentCardView(el, { params, query }) {
   el.innerHTML = `${pageHead('بطاقة الطالب', { back: '#/students', actions: `<a class="icon-btn" href="#/students/${s.id}/edit" aria-label="تعديل">${icon('edit')}</a>` })}
     <section class="profile-hero">
       <div class="profile-top">
-        <span class="avatar big ${s.gender === 'f' ? 'f' : ''}">${esc(s.fullName.slice(0, 1))}</span>
+        ${ringAvatar(s.fullName, (mem.size / 480) * 100, { cls: `big ${s.gender === 'f' ? 'f' : ''}`, size: 'big' })}
         <div class="grow">
           <h2>${esc(s.fullName)}</h2>
           <div class="ph-sub">${esc(halaqa?.name || 'بدون حلقة')} · ${genderName(s.gender)}${age != null ? ` · ${age} سنة` : ''}</div>
@@ -140,7 +144,7 @@ export async function studentCardView(el, { params, query }) {
         <div class="progress thin"><div style="width:${week.pct}%"></div></div></div>` : ''}
       <h4 class="sub-title">خريطة الأحزاب <small class="muted">(انقر على الحزب لعرض أثمانه)</small></h4>
       <div class="hizb-map" id="hmap">${mapCells}</div>
-      <div class="legend"><span><i class="hz full"></i>مكتمل</span><span><i class="hz part" style="--p:50%"></i>جزئي</span><span><i class="hz"></i>لم يُحفظ</span></div>
+      <div class="legend"><span><i class="hz full"></i>مكتمل ومُراجَع</span><span><i class="hz full stale"></i>مكتمل، تأخرت مراجعته</span><span><i class="hz part" style="--p:50%"></i>جزئي</span><span><i class="hz"></i>لم يُحفظ</span></div>
       <button class="btn ghost small prior-btn" id="priorBtn" type="button">${icon('edit')} المحفوظ السابق (قبل التسجيل)${prior.size ? `: ${amountText(prior.size)}` : ''}</button>
     </section>
 
@@ -167,6 +171,7 @@ export async function studentCardView(el, { params, query }) {
       </div>
     </section>
 
+    ${orn()}
     <section class="card">
       <h3 class="card-title">مراسلة الولي عبر واتساب</h3>
       <div class="muted small">${esc(s.guardianName || 'الولي')}: ${s.guardianPhone ? `<a href="tel:${esc(s.guardianPhone.replace(/\s/g, ''))}" dir="ltr">${esc(s.guardianPhone)}</a>` : 'لا يوجد رقم'}</div>

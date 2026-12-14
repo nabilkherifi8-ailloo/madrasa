@@ -2,6 +2,7 @@
 import { db } from '../db.js';
 import { isAdmin, visibleHalaqat, perms } from '../session.js';
 import { esc, DAYS, daysText, timeRange } from '../utils.js';
+import { HCOLORS, hColor, hDot } from '../look.js';
 import { PERIODS, GENDERS, periodName, genderGroup } from '../constants.js';
 import { icon, toast, pageHead, empty, options, confirmBox } from '../ui.js';
 import { navigate } from '../app.js';
@@ -18,7 +19,7 @@ export async function halaqatView(el) {
   el.innerHTML = `${pageHead(isAdmin() ? 'الحلقات' : 'حلقاتي', { back: '#/more', actions: admin ? `<a class="btn small" href="#/halaqat/new">${icon('plus')} حلقة</a>` : '' })}
     ${halaqat.length ? `<div class="list">${halaqat
       .map(
-        (h) => `<a class="list-item" href="${admin ? `#/halaqat/${h.id}` : `#/students?h=${h.id}`}">
+        (h) => `<a class="list-item hc-stripe" style="--hc:${hColor(h)}" href="${admin ? `#/halaqat/${h.id}` : `#/students?h=${h.id}`}">
           <span class="li-main"><b>${esc(h.name)}</b>
             <small>${esc(tName[h.teacherId] || 'بدون معلم')} · ${daysText(h.days)}</small>
             <small>${periodName(h.period)}${h.startTime ? ` ${timeRange(h)}` : ''} · ${genderGroup(h.gender)}${h.level ? ` · ${esc(h.level)}` : ''}${h.ageGroup ? ` · ${esc(h.ageGroup)}` : ''}${room[h.roomId] ? ` · ${esc(room[h.roomId].name)}` : ''}</small></span>
@@ -62,6 +63,9 @@ export async function halaqaFormView(el, { params }) {
         <label class="field grow"><span>السعة القصوى</span><input type="number" name="capacity" min="0" max="200" inputmode="numeric" value="${esc(h.capacity || '')}" placeholder="عدد الطلاب"></label>
       </div>
       ${rooms.length ? '' : '<small class="muted">لإضافة القاعات: المزيد ← شؤون المدرسة ← القاعات.</small>'}
+      <fieldset class="field"><legend>لون الحلقة (يميّزها في البطاقات والقوائم والتقارير)</legend>
+        <div class="hc-pick">${[{ v: '', n: 'تلقائي', c: hColor({ id: h.id || 'new', name: h.name }) }, ...HCOLORS].map((c) => `<label class="hc-opt" title="${c.n}"><input type="radio" name="color" value="${c.v}" ${(h.color || '') === c.v ? 'checked' : ''}><i style="--hc:${c.c}">${c.v ? '' : 'A'}</i></label>`).join('')}</div>
+      </fieldset>
       <datalist id="levels"><option>تمهيدي</option><option>مبتدئ</option><option>متوسط</option><option>متقدم</option></datalist>
       <datalist id="ages"><option>6–9 سنوات</option><option>10–13 سنة</option><option>14–17 سنة</option><option>بالغون</option></datalist>
       <div class="form-actions"><button class="btn grow" type="submit">${icon('check')} حفظ</button></div>

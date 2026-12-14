@@ -1,5 +1,6 @@
 // شهادة إتمام حفظ (للطباعة أو PDF)
 import { db } from '../db.js';
+import { logoImg } from '../brand.js';
 import { canSeeStudent } from '../session.js';
 import { esc, fmtDate, todayISO } from '../utils.js';
 import { icon, pageHead, empty, options } from '../ui.js';
@@ -45,7 +46,7 @@ export async function certificateView(el, { params, query }) {
     <div class="print-area">
       <article class="certificate">
         <div class="cert-in">
-          <img src="icons/icon.svg" alt="" width="64" height="64">
+          ${logoImg(settings, 64)}
           <div class="cert-school">${esc(settings.schoolName)}</div>
           <h2 class="cert-title">شهادة تقدير</h2>
           <p class="cert-text">تشهد إدارة ${esc(settings.schoolName)} بأنّ ${f ? 'الطالبة' : 'الطالب'}</p>

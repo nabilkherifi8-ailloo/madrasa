@@ -2,13 +2,14 @@
 import { db } from './db.js';
 import { seedDemo } from './seed.js';
 import { loadSession, currentUser, setUser, isDemo, setMode, setAuthUid } from './session.js';
-import { icon, openSheet, toast, closeSheet, confirmBox, skeleton, isDirty, setDirty } from './ui.js';
+import { icon, openSheet, toast, closeSheet, confirmBox, skeleton, isDirty, setDirty, empty } from './ui.js';
 import { esc, fmtDate } from './utils.js';
 import { roleName } from './constants.js';
 import * as cloud from './cloud.js';
 import { loginView } from './views/login.js';
 import { applyPrefs } from './prefs.js';
 import { pushRecent } from './memory.js';
+import { applyBrand } from './brand.js';
 
 import { homeView } from './views/home.js';
 import { attendanceView } from './views/attendance.js';
@@ -140,8 +141,27 @@ async function render() {
   }, 160);
   try {
     const ctx = { params, query, isCurrent: () => seq === renderSeq };
-    await route.view(view, ctx);
+    const wide = matchMedia('(min-width: 1000px)').matches;
+    const isList = route.view === studentsView, isCard = route.view === studentCardView;
+    if (wide && (isList || isCard)) {
+      // الحاسوب واللوحي: قائمة الطلاب يمينًا وبطاقة الطالب يسارًا
+      let split = view.querySelector(':scope > .split');
+      const fresh = !split;
+      if (!fresh) clearTimeout(skelT);
+      if (fresh) {
+        view.innerHTML = '<div class="split"><aside class="split-list"></aside><section class="split-main"></section></div>';
+        split = view.firstElementChild;
+      }
+      const listEl = split.querySelector('.split-list');
+      const mainEl = split.querySelector('.split-main');
+      if (fresh || isList) await studentsView(listEl, { ...ctx, query: isList ? query : {} });
+      else listEl.querySelectorAll('[data-sid]').forEach((a) => a.classList.toggle('selected', a.dataset.sid === params[0]));
+      if (isCard) await studentCardView(mainEl, ctx);
+      else mainEl.innerHTML = empty('اختر طالبًا من القائمة لعرض بطاقته هنا.', '', 'users');
+      mainEl.classList.remove('enter'); void mainEl.offsetWidth; mainEl.classList.add('enter');
+    } else await route.view(view, ctx);
     clearTimeout(skelT);
+    hideSplash();
     if (seq === renderSeq && !samePage) {
       view.classList.remove('enter');
       void view.offsetWidth;
@@ -194,8 +214,9 @@ export function navigate(hash, { replace } = {}) {
 // تحذير قبل مغادرة صفحة فيها تعديلات غير محفوظة
 let shownHash = location.hash;
 let guarding = false;
+let booted = false; // لا رسم قبل تهيئة قاعدة البيانات
 window.addEventListener('hashchange', async () => {
-  if (guarding) return;
+  if (guarding || !booted) return;
   if (isDirty() && location.hash !== shownHash) {
     const target = location.hash;
     guarding = true;
@@ -209,8 +230,18 @@ window.addEventListener('hashchange', async () => {
   render();
 });
 
+function hideSplash() {
+  const sp = document.getElementById('splash');
+  if (!sp || sp.classList.contains('gone')) return;
+  sp.classList.add('gone');
+  setTimeout(() => sp.remove(), 400);
+}
+setTimeout(hideSplash, 8000);
+
 async function refreshHeader() {
   const s = await db.getSettings();
+  applyBrand(s);
+  applyPrefs();
   document.getElementById('schoolName').textContent = s.schoolName;
   document.title = s.schoolName;
   const u = currentUser();
@@ -372,6 +403,7 @@ async function bootDemo() {
     if (col === 'settings' || col === 'teachers' || col === '*') loadSession().then(refreshHeader);
   });
   document.body.classList.add('demo');
+  booted = true;
   await render();
 }
 
@@ -453,6 +485,7 @@ async function bootCloud() {
   });
 
   cloud.onAuth(async (fbUser) => {
+    booted = true;
     sync?.stop();
     sync = null;
     if (!fbUser) {
@@ -463,6 +496,7 @@ async function bootCloud() {
       updateSyncChip();
       await refreshHeader();
       await loginView(view);
+      hideSplash();
       return;
     }
     view.innerHTML = '<div class="loading">جارٍ تحميل البيانات…</div>';
@@ -479,6 +513,7 @@ async function bootCloud() {
     if (!me || me.active === false) {
       await cloud.signOutUser();
       await loginView(view, { message: !me ? 'هذا الحساب غير مسجّل في المدرسة. اطلب من المدير إضافتك.' : 'هذا الحساب معطَّل. راجع المدير.' });
+      hideSplash();
       return;
     }
     await db.applyRemote('teachers', [me]);
@@ -508,6 +543,7 @@ async function boot() {
     if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
   } catch (e) {
     console.error(e);
+    hideSplash();
     document.getElementById('view').innerHTML = `<div class="empty"><p>تعذّر تشغيل التطبيق: ${esc(e.message)}</p></div>`;
     return;
   }

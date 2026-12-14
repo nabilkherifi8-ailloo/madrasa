@@ -1,5 +1,6 @@
 // التسميع: شاشة سريعة داخل الحلقة — اختيار الطالب ثم نموذج في نافذة سفلية
 import { db } from '../db.js';
+import { hColor } from '../look.js';
 import { visibleHalaqat, canSeeStudent } from '../session.js';
 import { esc, todayISO, normalizeAr } from '../utils.js';
 import { periodName } from '../constants.js';
@@ -8,6 +9,7 @@ import { navigate } from '../app.js';
 import { getLastHalaqa, setLastHalaqa } from '../memory.js';
 import { memorizedFor, amountText, inferDesc } from '../quran.js';
 import { openRecitationForm } from './recite-form.js';
+import { bindLongPress } from './quick-menu.js';
 
 export async function reciteView(el, { query }) {
   const halaqat = await visibleHalaqat();
@@ -37,7 +39,7 @@ export async function reciteView(el, { query }) {
       <p class="muted">اختر الحلقة:</p>
       <div class="list">${sorted
         .map(
-          (h) => `<a class="list-item" href="#/recite?h=${h.id}">
+          (h) => `<a class="list-item hc-stripe" style="--hc:${hColor(h)}" href="#/recite?h=${h.id}">
             <span class="li-main"><b>${esc(h.name)}</b><small>${periodName(h.period)}</small></span>
             ${h.days?.includes(wd) ? '<span class="pill ok">اليوم</span>' : ''}
             ${icon('back', 'flip')}
@@ -72,7 +74,7 @@ export async function reciteView(el, { query }) {
     const sum = memorizedFor(s, recs).size;
     const done = doneToday(s.id);
     const absent = att && ['absent', 'excused'].includes(att.records?.[s.id]);
-    return `<button class="stu-tile ${done.length ? 'done' : ''} ${absent ? 'absent' : ''}" data-id="${s.id}" type="button">
+    return `<button class="stu-tile ${done.length ? 'done' : ''} ${absent ? 'absent' : ''}" data-id="${s.id}" data-sid="${s.id}" type="button">
       <b>${esc(s.fullName)}</b>
       <small>${sum ? amountText(sum) : 'لم يبدأ'}</small>
       ${done.length ? `<span class="tile-badge">${icon('check')} ${done.map((r) => (r.type === 'hifz' ? 'حفظ' : 'مراجعة')).join(' + ')}</span>` : ''}
@@ -109,6 +111,7 @@ export async function reciteView(el, { query }) {
     const b = e.target.closest('.stu-tile');
     if (b) openForm(students.find((s) => s.id === b.dataset.id));
   });
+  bindLongPress(el.querySelector('#grid'));
   drawGrid();
   const initial = query.type === 'review' && Number(query.h2) >= 1 && Number(query.h2) <= 60
     ? { type: 'review', from: { hizb: Number(query.h2), thumun: 1 }, to: { hizb: Number(query.h2), thumun: 8 } }

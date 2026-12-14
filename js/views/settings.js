@@ -7,6 +7,7 @@ import { navigate } from '../app.js';
 import { seedDemo } from '../seed.js';
 import { readRows, mapRows, templateCSV, COLUMNS } from '../importer.js';
 import { genderName } from '../constants.js';
+import { PALETTES, paletteOf, logoImg, resizeLogo } from '../brand.js';
 
 export const APP_VERSION = '0.7.0';
 export const BACKUP_KEY = 'madrasa.lastBackup';
@@ -36,6 +37,18 @@ export async function settingsView(el) {
       <label class="field"><span>الجهة المشرفة</span><input name="supervisor" maxlength="120" value="${esc(s.supervisor || '')}" placeholder="مثال: مديرية الشؤون الدينية"></label>
       <div class="form-actions"><button class="btn grow" type="submit">${icon('check')} حفظ</button></div>
     </form>
+
+    <section class="card" id="idCard">
+      <h3 class="card-title">${icon('star')} هوية المدرسة</h3>
+      <div class="muted small">اللون الرئيسي للتطبيق (يظهر عند كل المستخدمين)</div>
+      <div class="swatches" id="swatches">${PALETTES.map((p) => `<button type="button" class="swatch ${paletteOf(s.brandColor).v === p.v ? 'on' : ''}" data-v="${p.v}" style="--c:${p.light[0]};--c2:${p.light[1]}" aria-label="${p.n}"><i></i><span>${p.n}</span></button>`).join('')}</div>
+      <div class="logo-row">
+        <span class="logo-prev">${logoImg(s, 64)}</span>
+        <div class="grow"><b>شعار المدرسة</b><div class="muted small">يظهر في الشريط العلوي، وشاشة الدخول، والوثائق والتقارير المطبوعة. صورة مربعة يُفضَّل أن تكون خلفيتها شفافة.</div>
+          <div class="btn-row"><label class="btn small secondary">${icon('upload')} رفع شعار<input type="file" accept="image/*" id="logoIn" hidden></label>
+          ${s.logo ? `<button type="button" class="btn small ghost" id="logoDel">إعادة الشعار الافتراضي</button>` : ''}</div></div>
+      </div>
+    </section>
 
     <section class="card">
       <h3 class="card-title">العطل وأيام التوقف</h3>
@@ -89,6 +102,28 @@ export async function settingsView(el) {
     </section>`}
     <p class="muted small center">الإصدار ${APP_VERSION} · التخزين: ${db.isCloud ? 'Firebase (مع نسخة على الجهاز للعمل دون اتصال)' : 'محلي على هذا الجهاز — وضع التجربة'}</p>`;
 
+  el.querySelector('#swatches').onclick = async (e) => {
+    const b = e.target.closest('.swatch'); if (!b) return;
+    await db.saveSettings({ ...(await db.getSettings()), brandColor: b.dataset.v });
+    el.querySelectorAll('.swatch').forEach((x) => x.classList.toggle('on', x === b));
+    toast('تم تغيير لون المدرسة ✔');
+  };
+  el.querySelector('#logoIn').onchange = async (e) => {
+    const f = e.target.files?.[0]; if (!f) return;
+    try {
+      const logo = await resizeLogo(f);
+      await db.saveSettings({ ...(await db.getSettings()), logo });
+      toast('تم حفظ الشعار ✔');
+      navigate('#/settings', { replace: true });
+    } catch (err) { toast(err.message, 'err'); }
+  };
+  el.querySelector('#logoDel')?.addEventListener('click', async () => {
+    const cur = await db.getSettings();
+    delete cur.logo;
+    await db.saveSettings({ ...cur, logo: '' });
+    toast('أُعيد الشعار الافتراضي');
+    navigate('#/settings', { replace: true });
+  });
   el.querySelector('#fs').onsubmit = async (e) => {
     e.preventDefault();
     const fd = Object.fromEntries(new FormData(e.target));
@@ -96,7 +131,7 @@ export async function settingsView(el) {
     if (!(maxMark > 0)) return toast('الحد الأقصى غير صالح', 'err');
     const num = (v, d, lo, hi) => { const n = Math.round(Number(v)); return n >= lo && n <= hi ? n : d; };
     await db.saveSettings({
-      ...s, schoolName: fd.schoolName.trim(), maxMark,
+      ...(await db.getSettings()), schoolName: fd.schoolName.trim(), maxMark,
       reviewCycleDays: num(fd.reviewCycleDays, 30, 7, 365), examEvery: num(fd.examEvery, 5, 1, 60),
       directorName: fd.directorName.trim(), address: fd.address.trim(), supervisor: fd.supervisor.trim(),
     });
@@ -114,13 +149,13 @@ export async function settingsView(el) {
     const fd = Object.fromEntries(new FormData(e.target));
     const to = fd.to && fd.to >= fd.from ? fd.to : fd.from;
     const holidays = [...(s.holidays || []), { id: Date.now().toString(36), name: fd.name.trim(), from: fd.from, to }];
-    await db.saveSettings({ ...s, holidays });
+    await db.saveSettings({ ...(await db.getSettings()), holidays });
     toast('أُضيفت العطلة ✔');
     settingsView(el);
   };
   el.querySelectorAll('[data-del-hol]').forEach((b) => (b.onclick = async () => {
     if (!(await confirmBox('حذف هذه العطلة؟'))) return;
-    await db.saveSettings({ ...s, holidays: (s.holidays || []).filter((h) => h.id !== b.dataset.delHol) });
+    await db.saveSettings({ ...(await db.getSettings()), holidays: (s.holidays || []).filter((h) => h.id !== b.dataset.delHol) });
     settingsView(el);
   }));
 

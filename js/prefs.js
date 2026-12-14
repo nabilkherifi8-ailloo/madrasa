@@ -26,7 +26,9 @@ export function applyPrefs() {
   root.dataset.theme = dark ? 'dark' : 'light';
   const fs = getFontSize();
   if (fs === 'm') delete root.dataset.fs; else root.dataset.fs = fs;
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#082f28' : '#0a4a3e');
+  const cs = getComputedStyle(root);
+  const c = (dark ? cs.getPropertyValue('--top-dark') : cs.getPropertyValue('--theme-light')).trim();
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', c || (dark ? '#082f28' : '#0a4a3e'));
 }
 
 export function setTheme(v) { localStorage.setItem(THEME_KEY, v); applyPrefs(); }

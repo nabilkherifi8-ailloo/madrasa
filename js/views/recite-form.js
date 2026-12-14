@@ -3,10 +3,11 @@ import { db } from '../db.js';
 import { currentUser } from '../session.js';
 import { esc, fmtShort, todayISO } from '../utils.js';
 import { GRADES, REC_TYPES, MISTAKES, gradeName, recTypeName } from '../constants.js';
-import { icon, toast, numOptions, openSheet, confirmBox } from '../ui.js';
+import { icon, toast, numOptions, openSheet, confirmBox, buzz } from '../ui.js';
+import { celebrate } from '../look.js';
 import {
   HIZBS, THUMUNS, memorizedFor, summarize, amountText, inferDesc, nextPos, advance,
-  countRange, shortPos, posLabel, fromIdx, idx, thumunOption,
+  countRange, shortPos, posLabel, fromIdx, idx, thumunOption, hizbCounts,
 } from '../quran.js';
 
 /**
@@ -178,6 +179,19 @@ export async function openRecitationForm({ student: s, recs, existing, date = to
       mistakes: [...box.querySelectorAll('#mist input:checked')].map((i) => i.value),
     });
     close();
+    // احتفال خفيف إذا أتمّ هذا التسميع حزبًا كاملًا
+    const before = hizbCounts(memorizedFor(s, others));
+    const after = hizbCounts(memorizedFor(s, [rec, ...others]));
+    const doneHizb = after.findIndex((n, i) => n === THUMUNS && before[i] < THUMUNS);
+    if (!existing && rec.type === 'hifz' && doneHizb >= 0) {
+      celebrate();
+      buzz(40);
+      toast(`ما شاء الله! أتمّ ${s.fullName} حفظ الحزب ${doneHizb + 1} ✨`, 'ok', {
+        undo: async () => { await db.restore('recitations', existing, rec.id); onSaved?.(rec, { deleted: true }); },
+      });
+      onSaved?.(rec, {});
+      return;
+    }
     toast(existing ? 'تم حفظ التعديل ✔' : `حُفظ تسميع ${s.fullName} (${recTypeName(rec.type)} – ${gradeName(rec.grade)})`, 'ok', {
       undo: async () => { await db.restore('recitations', existing, rec.id); onSaved?.(existing || rec, { deleted: !existing }); },
     });

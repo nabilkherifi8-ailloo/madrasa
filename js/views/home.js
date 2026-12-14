@@ -11,6 +11,7 @@ import { activeAnnouncements, todaysTeacherAbsences } from './org.js';
 import { prepFor } from './prep.js';
 import { timeState } from './live.js';
 import { getRecent } from '../memory.js';
+import { hColor, sparkBars } from '../look.js';
 
 const READ_KEY = 'madrasa.readAnn';
 
@@ -37,6 +38,9 @@ export async function homeView(el) {
     .sort((a, b) => (a.period === b.period ? a.name.localeCompare(b.name, 'ar') : a.period === 'morning' ? -1 : 1));
   const atts = await Promise.all(todays.map((h) => db.getAttendance(h.id, today)));
   const preps = await Promise.all(todays.map((h) => prepFor(h.id, today)));
+  // آخر 7 حصص لكل حلقة: نسبة الحضور (حاضر + متأخر)
+  const sparks = await Promise.all(todays.map(async (h) => (await db.listAttendance({ halaqaId: h.id })).slice(0, 7).reverse()
+    .map((a) => { const v = Object.values(a.records || {}); return v.length ? Math.round((v.filter((x) => x === 'present' || x === 'late').length / v.length) * 100) : 0; })));
   const prepIdx = {};
   todays.forEach((h, i) => (prepIdx[h.id] = preps[i]));
 
@@ -48,7 +52,7 @@ export async function homeView(el) {
       const pres = vals.filter((v) => v === 'present' || v === 'late').length;
       attLine = `<span class="pill ok">${icon('check')} الحضور مسجّل: ${pres}/${vals.length}</span>`;
     } else attLine = `<span class="pill warn">${icon('clock')} الحضور لم يُسجّل بعد</span>`;
-    return `<article class="card halaqa-card">
+    return `<article class="card halaqa-card" style="--hc:${hColor(h)}">
       <div class="hc-top">
         <div>
           <h3>${esc(h.name)}</h3>
@@ -56,6 +60,7 @@ export async function homeView(el) {
         </div>
         <div class="count-badge"><b>${n}</b><small>طالب</small></div>
       </div>
+      ${sparks[todays.indexOf(h)]?.length > 1 ? `<div class="hc-spark">${sparkBars(sparks[todays.indexOf(h)], { label: 'الحضور في آخر الحصص' })}<small>الحضور في آخر ${sparks[todays.indexOf(h)].length} حصص</small></div>` : ''}
       <div class="hc-mid">${h.startTime ? `<span class="hc-time">${icon('clock')} ${timeRange(h)}</span> ` : ''}${attLine}</div>
       ${(prepIdx[h.id] || []).map((n) => `<a class="prep-line ${n.done ? 'done' : ''}" href="#/prep?h=${h.id}">${icon('book')} ${esc(n.text)}</a>`).join('')}
       <a class="btn live-btn" href="#/live?h=${h.id}">${icon('play')} وضع الحلقة</a>

@@ -1,5 +1,6 @@
 // وضع الحلقة: شاشة واحدة أثناء الدرس — الحضور والسلوك والتسميع لكل طالب بترتيب الدور
 import { db } from '../db.js';
+import { hColor, ringAvatar } from '../look.js';
 import { currentUser, visibleHalaqat } from '../session.js';
 import { esc, todayISO, fmtDate, addDays, timeRange } from '../utils.js';
 import { ATT, BEHAVIOR, behaviorName, nextBehavior, periodName, gradeName } from '../constants.js';
@@ -9,6 +10,7 @@ import { holidayOn } from '../stats.js';
 import { getLastHalaqa, setLastHalaqa } from '../memory.js';
 import { navigate } from '../app.js';
 import { openRecitationForm } from './recite-form.js';
+import { bindLongPress } from './quick-menu.js';
 
 const SHORT = { present: 'ح', absent: 'غ', excused: 'ع', late: 'م' };
 const toMin = (t) => (t && /^\d{1,2}:\d{2}$/.test(t) ? Number(t.split(':')[0]) * 60 + Number(t.split(':')[1]) : null);
@@ -47,7 +49,7 @@ export async function liveView(el, { query, isCurrent }) {
     const sorted = [...halaqat].sort((a, b) => Number(b.days?.includes(wd)) - Number(a.days?.includes(wd)) || (a.startTime || '').localeCompare(b.startTime || ''));
     el.innerHTML = `${pageHead('وضع الحلقة', { back: '#/' })}
       <p class="muted">شاشة واحدة أثناء الدرس: الحضور والسلوك والتسميع لكل طالب. اختر الحلقة:</p>
-      <div class="list">${sorted.map((h) => `<a class="list-item" href="#/live?h=${h.id}">
+      <div class="list">${sorted.map((h) => `<a class="list-item hc-stripe" style="--hc:${hColor(h)}" href="#/live?h=${h.id}">
           <span class="li-main"><b>${esc(h.name)}</b><small>${periodName(h.period)}${h.startTime ? ` · ${timeRange(h)}` : ''}</small></span>
           ${h.days?.includes(wd) ? '<span class="pill ok">اليوم</span>' : ''}${icon('back', 'flip')}</a>`).join('')}</div>`;
     return;
@@ -104,8 +106,8 @@ export async function liveView(el, { query, isCurrent }) {
     const last = recs[0];
     return `<article class="live-row st-${st} ${done.length ? 'done' : ''}" data-id="${s.id}">
       <div class="lr-top">
-        <span class="avatar soft">${esc(s.fullName.slice(0, 1))}</span>
-        <button class="lr-main" type="button" data-act="recite">
+        ${ringAvatar(s.fullName, (sum / 480) * 100, { cls: 'soft' })}
+        <button class="lr-main" type="button" data-act="recite" data-sid="${s.id}">
           <b>${esc(s.fullName)}</b>
           <small>${sum ? amountText(sum) : 'لم يبدأ'} · ${done.length ? `<span class="ok-text">${icon('check')} ${done.map((r) => `${r.type === 'hifz' ? 'حفظ' : 'مراجعة'} ${gradeName(r.grade)}`).join(' + ')}</span>` : `آخر تسميع: ${sinceText(last?.date, today)}${last ? ` (${esc(shortPos(last.to))})` : ''}`}</small>
         </button>
@@ -197,6 +199,7 @@ export async function liveView(el, { query, isCurrent }) {
     <section class="live-head" id="liveHead"></section>
     <div id="liveList" class="live-list"></div>`;
   redraw();
+  bindLongPress(el.querySelector('#liveList'));
 
   el.querySelector('#liveList').addEventListener('click', (e) => {
     const card = e.target.closest('.live-row');
