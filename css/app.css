@@ -1069,3 +1069,103 @@ html[data-theme="dark"] #splash { background: var(--pattern), linear-gradient(16
 .hizb-map { max-width: 560px; }
 .az { background: color-mix(in srgb, var(--card) 88%, transparent); border-radius: 10px; box-shadow: var(--shadow); padding: 4px 0; }
 .az button { background: transparent; }
+
+/* ================= v0.8 (3/3): عروض البيانات ================= */
+/* ملخّص الطالب */
+.summary-line { display: flex; gap: 8px; align-items: flex-start; background: var(--brand-soft); color: var(--brand-dark); border-radius: var(--radius-sm, 12px); padding: 10px 12px; margin: 0 0 12px; font-size: .9rem; line-height: 1.7; }
+.summary-line .ic { flex: none; margin-top: 4px; width: 18px; height: 18px; }
+
+/* مخطط الأعمدة الشهري */
+.bars { display: flex; align-items: flex-end; gap: 6px; height: calc(var(--h, 120px) + 40px); padding-top: 4px; }
+.bars .bar-col { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: 4px; min-width: 0; }
+.bars .bar { width: 70%; max-width: 38px; min-height: 3px; height: 0; border-radius: 8px 8px 3px 3px; background: color-mix(in srgb, var(--brand) 45%, var(--card)); overflow: visible; transition: height .5s ease; max-height: var(--h, 120px); }
+.bars .bar-col.cur .bar { background: var(--brand); }
+.bars .bar-val { font-size: .78rem; font-weight: 700; color: var(--brand-dark); font-variant-numeric: tabular-nums; min-height: 1.1em; }
+.bars small { font-size: .7rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+
+/* تقويم الحضور */
+.cal-nav { display: flex; align-items: center; justify-content: space-between; margin: 6px 0; }
+.cal-nav b { font-size: .95rem; }
+.cal-nav .icon-btn[disabled] { opacity: .3; pointer-events: none; }
+.ic.flip { transform: scaleX(-1); }
+.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; max-width: 420px; margin-inline: auto; }
+.cal-grid > b { text-align: center; font-size: .72rem; color: var(--muted); font-weight: 600; padding-bottom: 2px; }
+.cal-c { aspect-ratio: 1; display: grid; place-items: center; border-radius: 8px; font-size: .8rem; font-variant-numeric: tabular-nums; background: var(--bg); color: var(--muted); }
+.cal-c.pad { background: none; }
+.cal-c.st-present { background: var(--ok); color: #fff; }
+.cal-c.st-absent { background: var(--bad); color: #fff; }
+.cal-c.st-excused { background: var(--info); color: #fff; }
+.cal-c.st-late { background: var(--warn); color: #fff; }
+.cal-c.today { outline: 2px solid var(--brand-dark); outline-offset: 1px; font-weight: 800; }
+.cal-legend i.cal-c { width: 14px; height: 14px; aspect-ratio: auto; display: inline-block; border-radius: 4px; }
+
+/* المنحنى الخطّي */
+.line-chart { width: 100%; height: auto; max-height: 260px; display: block; overflow: visible; }
+.line-chart .lc-grid { stroke: var(--line); stroke-width: 1; stroke-dasharray: 3 3; }
+.line-chart .lc-y, .line-chart .lc-x { fill: var(--muted); font-size: 9px; font-family: inherit; }
+.line-chart .lc-x { text-anchor: middle; }
+.line-chart polyline { filter: drop-shadow(0 1px 1px rgb(0 0 0 / 12%)); }
+
+/* صفحة المعلم */
+.stat.warn b { color: var(--warn); }
+.stat.warn { background: var(--warn-soft); }
+
+/* بطاقة جدول اليوم في الرئيسية */
+.today-link { display: flex; align-items: center; gap: 12px; text-decoration: none; color: inherit; padding: 12px 14px; }
+.today-link > .ic { color: var(--brand); width: 22px; height: 22px; flex: none; }
+.today-link span { flex: 1; display: flex; flex-direction: column; }
+.today-link small { color: var(--muted); font-size: .82rem; }
+.tl-arr { font-style: normal; font-size: 1.4rem; color: var(--muted); line-height: 1; }
+
+/* جدول اليوم: خط زمني */
+.timeline { position: relative; margin-bottom: 14px; }
+.section-title.live-t { color: var(--ok); }
+.section-title.live-t::before { content: ''; display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--ok); margin-inline-end: 6px; animation: tlPulse 1.6s infinite; vertical-align: middle; }
+@keyframes tlPulse { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok) 50%, transparent); } 50% { box-shadow: 0 0 0 6px transparent; } }
+.tl-row { display: grid; grid-template-columns: 52px 18px 1fr; gap: 8px; align-items: stretch; text-decoration: none; color: inherit; position: relative; }
+.tl-time { display: flex; flex-direction: column; align-items: center; padding-top: 12px; font-variant-numeric: tabular-nums; direction: ltr; }
+.tl-time b { font-size: .95rem; }
+.tl-time small { font-size: .74rem; color: var(--muted); }
+.tl-dot { position: relative; }
+.tl-dot::before { content: ''; position: absolute; inset-block: 0; inset-inline-start: 50%; width: 2px; background: var(--line); transform: translateX(50%); }
+.tl-dot::after { content: ''; position: absolute; top: 16px; inset-inline-start: 50%; width: 12px; height: 12px; border-radius: 50%; background: var(--card); border: 3px solid var(--hc, var(--brand)); transform: translateX(50%); box-sizing: border-box; }
+.tl-row.st-during .tl-dot::after { background: var(--hc, var(--brand)); box-shadow: 0 0 0 4px color-mix(in srgb, var(--hc, var(--brand)) 25%, transparent); }
+.tl-row.st-after { opacity: .78; }
+.tl-main { background: var(--card); border-radius: 14px; box-shadow: var(--shadow); padding: 10px 12px; margin: 5px 0; display: flex; flex-direction: column; gap: 3px; border-inline-start: 4px solid var(--hc, var(--brand)); }
+.tl-main small { color: var(--muted); font-size: .8rem; }
+.tl-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+.pill.live { background: var(--ok); color: #fff; }
+
+/* نماذج الطباعة */
+.pf-types { display: grid; gap: 8px; margin-bottom: 10px; }
+.pf-type { position: relative; display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1.5px solid var(--line); border-radius: 12px; cursor: pointer; }
+.pf-type input { position: absolute; opacity: 0; pointer-events: none; }
+.pf-type small { color: var(--muted); font-size: .8rem; }
+.pf-type.on { border-color: var(--brand); background: var(--brand-soft); }
+.pf-type:has(input:focus-visible) { outline: 2px solid var(--brand); outline-offset: 2px; }
+@media (min-width: 700px) { .pf-types { grid-template-columns: repeat(3, 1fr); } }
+.print-form { background: #fff; color: #111; border-radius: 12px; box-shadow: var(--shadow); padding: 18px; overflow-x: auto; max-width: 100%; min-width: 0; contain: inline-size; }
+.pf-head { display: flex; align-items: center; gap: 12px; border-bottom: 2px solid #222; padding-bottom: 10px; margin-bottom: 12px; }
+.pf-head img { flex: none; }
+.pf-head h2 { margin: 2px 0; font-size: 1.15rem; }
+.pf-head b { font-size: .9rem; }
+.pf-meta { font-size: .82rem; color: #444; }
+.pf-tbl { width: 100%; border-collapse: collapse; font-size: .85rem; }
+.pf-tbl th, .pf-tbl td { border: 1px solid #555; padding: 6px 5px; text-align: start; }
+.pf-tbl th { background: #eee; font-weight: 700; }
+.pf-tbl td:first-child, .pf-tbl th:first-child { width: 28px; text-align: center; }
+.pf-tbl tbody tr { height: 30px; }
+.pf-tbl.marks td:nth-child(n+3) { min-width: 56px; }
+.pf-tbl.sign { font-size: .78rem; }
+.pf-tbl.sign th:nth-child(n+3), .pf-tbl.sign td:nth-child(n+3) { width: 26px; min-width: 22px; text-align: center; padding: 4px 1px; }
+.pf-tbl.sign td:nth-child(2) { white-space: nowrap; }
+.pf-sign { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 14px 24px; margin-top: 28px; font-size: .88rem; }
+.pf-note { font-size: .8rem; color: #444; margin-top: 10px; }
+html[data-theme="dark"] .print-form { box-shadow: none; }
+@page land { size: A4 landscape; margin: 8mm; }
+@media print {
+  .print-form { box-shadow: none; padding: 0; border-radius: 0; overflow: visible; contain: none; }
+  .print-form.landscape { page: land; }
+  .pf-tbl th { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body:has(.print-form) #view > :not(.print-form) { display: none !important; }
+}

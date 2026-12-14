@@ -113,6 +113,11 @@ export async function homeView(el) {
         <a class="btn small" href="#/live?h=${x.h.id}">${icon('play')} ابدأ</a></div>`).join('')}
       ${late.length > 3 ? `<p class="muted small">و${late.length - 3} ${late.length - 3 === 1 ? 'حلقة أخرى' : 'حلقات أخرى'} — انظر بطاقات الحلقات أدناه.</p>` : ''}
     </section>` : '';
+  // نظرة المدير على اليوم: جارية / قادمة
+  const tsAll = hol ? [] : todays.map((h) => timeState(h)).filter(Boolean);
+  const nowN = tsAll.filter((t) => t.state === 'during').length, nextN = tsAll.filter((t) => t.state === 'before').length;
+  const todayLink = isAdmin() && todays.length && !hol ? `<a class="card today-link" href="#/today">${icon('clock')}
+      <span><b>جدول اليوم</b><small>${nowN ? `${nowN} ${nowN === 1 ? 'حلقة جارية' : 'حلقات جارية'} الآن` : 'لا حلقة جارية الآن'}${nextN ? ` · ${nextN} قادمة` : ''}</small></span><i class="tl-arr">‹</i></a>` : '';
   const recent = getRecent(u?.id);
   const recentHtml = recent.length ? `<section class="recent"><h3>${icon('clock')} آخر ما فتحت</h3><div class="recent-row">${recent
     .map((r) => `<a class="recent-chip" href="${esc(r.hash)}">${icon(r.icon || 'user')}<span>${esc(r.title)}</span></a>`).join('')}</div></section>` : '';
@@ -129,6 +134,7 @@ export async function homeView(el) {
       ${stats}
     </section>
     ${remindHtml}
+    ${todayLink}
     ${recentHtml}
     ${annHtml}
     ${tabsHtml}

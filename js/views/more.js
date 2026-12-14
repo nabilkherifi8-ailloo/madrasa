@@ -16,10 +16,10 @@ export async function moreView(el) {
   const group = (title, tiles) => `<section class="menu-group"><h3>${title}</h3><div class="tiles">${tiles.filter(Boolean).join('')}</div></section>`;
   const wl = admin ? (await db.listKind('office', 'waitlist')).filter((w) => !w.enrolledAt).length : 0;
   el.innerHTML = `${pageHead('المزيد')}
-    <section class="card me-card">
+    <a class="card me-card" href="#/teachers/${u?.id || ''}">
       <span class="avatar big ${admin ? 'admin' : ''}">${esc((u?.name || '؟').replace(/^(الأستاذة?|الشيخ)\s+/, '').slice(0, 1))}</span>
       <span class="grow"><b>${esc(u?.name || '')}</b><small class="muted">${roleName(u?.role)}${isDemo() ? ' · وضع التجربة' : ''}</small></span>
-    </section>
+    </a>
     ${group('العمل اليومي', [
       admin ? tile('#/live', 'play', 'وضع الحلقة', 'الحضور والتسميع في شاشة واحدة', 't-ok') : tile('#/attendance', 'check', 'الحضور', 'شاشة الحضور الكاملة', 't-ok'),
       admin && tile('#/recite', 'book', 'التسميع', 'تسجيل تسميع الطلاب'),
@@ -27,11 +27,13 @@ export async function moreView(el) {
       tile('#/prep', 'clipboard', 'دفتر التحضير', 'خطة الحصص القادمة'),
       tile('#/broadcast', 'whatsapp', 'رسالة جماعية', 'واتساب لأولياء حلقة', 't-ok'),
       tile('#/reports', 'chart', 'التقارير', 'الحضور، التقدّم، الشهري، السنوي', 't-info'),
+      admin && tile('#/today', 'clock', 'جدول اليوم', 'الجارية والقادمة والمنتهية', 't-warn'),
     ])}
     ${group('الطلاب والوثائق', [
       tile('#/archive', 'cap', 'الخاتمون والمنقطعون', 'الأرشيف والتواصل مع الأولياء', 't-gold'),
       tile('#/docs', 'archive', 'أرشيف الوثائق', 'الوثائق الصادرة برقمها', 't-info'),
       tile('#/idcards', 'idcard', 'بطاقات الطلاب', 'طباعة بطاقات حلقة كاملة'),
+      tile('#/print', 'clipboard', 'نماذج الطباعة', 'قائمة الحلقة، ورقة اللجنة، كشف التوقيع'),
     ])}
     ${group('التنظيم', [
       admin && tile('#/school', 'flag', 'شؤون المدرسة', 'الإعلانات، القاعات، الغياب، الانتظار', 't-gold', wl ? `${wl} ينتظر` : ''),

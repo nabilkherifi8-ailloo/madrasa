@@ -32,6 +32,7 @@ import { archiveView } from './views/archive.js';
 import { broadcastView } from './views/broadcast.js';
 import { docsView, docView, docNewView, idCardsView } from './views/docs.js';
 import { liveView } from './views/live.js';
+import { teacherPageView, todayView, printFormsView } from './views/people.js';
 
 const routes = [
   { path: /^\/?$/, view: homeView, nav: 'home' },
@@ -46,7 +47,10 @@ const routes = [
   { path: /^\/halaqat\/([\w-]+)$/, view: halaqaFormView, nav: 'more' },
   { path: /^\/teachers$/, view: teachersView, nav: 'more' },
   { path: /^\/teachers\/new$/, view: teacherFormView, nav: 'more' },
-  { path: /^\/teachers\/([\w-]+)$/, view: teacherFormView, nav: 'more' },
+  { path: /^\/teachers\/([\w-]+)\/edit$/, view: teacherFormView, nav: 'more' },
+  { path: /^\/teachers\/([\w-]+)$/, view: teacherPageView, nav: 'more' },
+  { path: /^\/today$/, view: todayView, nav: 'home' },
+  { path: /^\/print$/, view: printFormsView, nav: 'more' },
   { path: /^\/exams$/, view: examsView, nav: 'more' },
   { path: /^\/exams\/new$/, view: examFormView, nav: 'more' },
   { path: /^\/exams\/([\w-]+)$/, view: examFormView, nav: 'more' },

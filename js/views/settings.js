@@ -9,7 +9,7 @@ import { readRows, mapRows, templateCSV, COLUMNS } from '../importer.js';
 import { genderName } from '../constants.js';
 import { PALETTES, paletteOf, logoImg, resizeLogo } from '../brand.js';
 
-export const APP_VERSION = '0.7.0';
+export const APP_VERSION = '0.8.0';
 export const BACKUP_KEY = 'madrasa.lastBackup';
 export const lastBackup = () => localStorage.getItem(BACKUP_KEY) || '';
 

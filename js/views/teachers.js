@@ -35,7 +35,7 @@ export async function teacherFormView(el, { params }) {
   const cloudMode = !isDemo();
   const t = (id && (await db.getTeacher(id))) || { name: '', phone: '', role: 'teacher', email: '', active: true };
   const isNew = !id;
-  el.innerHTML = `${pageHead(id ? 'تعديل معلم' : 'معلم جديد', { back: '#/teachers' })}
+  el.innerHTML = `${pageHead(id ? 'تعديل معلم' : 'معلم جديد', { back: id ? `#/teachers/${id}` : '#/teachers' })}
     <form data-guard class="card form" id="f" autocomplete="off">
       <label class="field"><span>الاسم *</span><input name="name" required value="${esc(t.name)}"></label>
       <label class="field"><span>الهاتف</span><input name="phone" type="tel" dir="ltr" inputmode="tel" value="${esc(t.phone)}"></label>

@@ -1,11 +1,12 @@
 // بطاقة الطالب: المحفوظ، خريطة الأحزاب، الحضور، السجلات، مراسلة الولي
 import { db } from '../db.js';
 import { ringAvatar, orn } from '../look.js';
+import { studentSummary, monthlySeries, barChart, attCalendar } from '../insights.js';
 import { canSeeStudent, currentUser } from '../session.js';
 import { esc, fmtShort, fmtDate, ageFrom, waLink, toIntlPhone, todayISO, addDays } from '../utils.js';
 import { gradeName, recTypeName, attName, genderName, statusName, resultName, ATT, mistakeName, leaveReasonName, behaviorName } from '../constants.js';
 import { icon, toast, pageHead, empty, openSheet, numOptions } from '../ui.js';
-import { goalStatus, goalStateName, newThumuns, monthRange, thisMonth, reviewState, weekPlanStatus, mistakeStats } from '../stats.js';
+import { goalStatus, goalStateName, newThumuns, monthRange, thisMonth, prevMonth, monthName, reviewState, weekPlanStatus, mistakeStats } from '../stats.js';
 import { memorizedSet, memorizedFor, summarize, amountText, THUMUNS, HIZBS, TOTAL, idx, shortPos, posLabel, hizbLabel, countRange, rangeThumuns, thumunName, thumunRef, needsVerify } from '../quran.js';
 import { openRecitationForm } from './recite-form.js';
 import { absenceMessage, progressMessage, examMessage, hizbList } from './messages.js';
@@ -49,6 +50,9 @@ export async function studentCardView(el, { params, query }) {
   const rev = reviewState(memorizedFor(s, recs), recs);
   const stale = rev.filter((r) => r.days > cycle);
   const mst = mistakeStats(recs, addDays(todayISO(), -90));
+  const summary = studentSummary(s, recs, attDocs, { staleCount: stale.length });
+  const series = monthlySeries(recs);
+  let calYm = thisMonth();
   const behCount = {};
   attDocs.slice(0, 30).forEach((a) => { const b = a.behavior?.[s.id]; if (b) behCount[b] = (behCount[b] || 0) + 1; });
   const age = ageFrom(s.birthDate);
@@ -127,6 +131,7 @@ export async function studentCardView(el, { params, query }) {
         <button class="ph-act" type="button" id="docsBtn">${icon('file')}<span>الوثائق</span></button>
       </div>
     </section>
+    ${summary ? `<p class="summary-line">${icon('info')} <span>${esc(summary)}</span></p>` : ''}
 
     <section class="card">
       <h3 class="card-title">المحفوظ</h3>
@@ -162,6 +167,11 @@ export async function studentCardView(el, { params, query }) {
       ${Object.keys(behCount).length ? `<div class="small">السلوك (آخر 30 حصة): ${Object.entries(behCount).map(([k, n]) => `${behaviorName(k)} ${n}`).join(' · ')}</div>` : ''}
     </section>` : ''}
 
+    ${series.some((x) => x.n) ? `<section class="card">
+      <h3 class="card-title">الحفظ الجديد شهريًا <small class="muted">(بالأثمان، آخر 6 أشهر)</small></h3>
+      ${barChart(series)}
+    </section>` : ''}
+
     <section class="card">
       <h3 class="card-title">الحضور</h3>
       <div class="att-rate">
@@ -169,6 +179,9 @@ export async function studentCardView(el, { params, query }) {
         <div class="att-counts">${ATT.map((a) => `<span class="sum st-${a.v}">${a.n}: <b>${att.c[a.v]}</b></span>`).join('')}
           <div class="muted small">من ${att.total} حصة مسجّلة. الغياب بعذر لا يُحتسب في النسبة.</div></div>
       </div>
+      ${att.total ? `<div class="cal-nav"><button type="button" class="icon-btn" id="calPrev" aria-label="الشهر السابق">${icon('back')}</button><b id="calTitle">${esc(monthName(calYm))}</b><button type="button" class="icon-btn" id="calNext" aria-label="الشهر التالي" disabled>${icon('back', 'flip')}</button></div>
+      <div id="cal">${attCalendar(attDocs, s.id, calYm)}</div>
+      <div class="legend cal-legend">${ATT.map((a) => `<span><i class="cal-c st-${a.v}"></i>${a.n}</span>`).join('')}</div>` : ''}
     </section>
 
     ${orn()}
@@ -208,6 +221,17 @@ export async function studentCardView(el, { params, query }) {
       </dl>
     </section>`;
 
+  const calGo = (ym) => {
+    calYm = ym;
+    el.querySelector('#cal').innerHTML = attCalendar(attDocs, s.id, ym);
+    el.querySelector('#calTitle').textContent = monthName(ym);
+    el.querySelector('#calNext').disabled = ym >= thisMonth();
+  };
+  el.querySelector('#calPrev')?.addEventListener('click', () => calGo(prevMonth(calYm)));
+  el.querySelector('#calNext')?.addEventListener('click', () => {
+    const [y, m] = calYm.split('-').map(Number);
+    calGo(m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`);
+  });
   el.querySelector('#docsBtn').onclick = () => {
     const it = (href, ic, t, sub) => `<a class="list-item" href="${href}" data-close><span class="avatar soft">${icon(ic)}</span><span class="li-main"><b>${t}</b><small>${sub}</small></span>${icon('back', 'flip')}</a>`;
     openSheet(`<h2>الوثائق</h2><p class="muted small">${esc(s.fullName)}</p><div class="list">

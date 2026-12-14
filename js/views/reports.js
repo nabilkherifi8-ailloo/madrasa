@@ -2,6 +2,7 @@
 import { db } from '../db.js';
 import { logoImg } from '../brand.js';
 import { hDot, hColor } from '../look.js';
+import { lastMonths, halaqaSeries, lineChart } from '../insights.js';
 import { isAdmin, visibleHalaqat, visibleStudents } from '../session.js';
 import { esc, fmtDate, fmtShort, todayISO, toCSV, download, downloadXlsx, addDays } from '../utils.js';
 import { icon, pageHead, empty, options, toast } from '../ui.js';
@@ -21,6 +22,7 @@ const TABS = [
   { v: 'monthly', n: 'التقرير الشهري', ic: 'book' },
   { v: 'risk', n: 'مؤشر الخطر', ic: 'clock' },
   { v: 'compare', n: 'مقارنة الأشهر', ic: 'chart' },
+  { v: 'trend', n: 'منحنى الحلقات', ic: 'chart' },
   { v: 'annual', n: 'التقرير السنوي', ic: 'award' },
 ];
 
@@ -116,7 +118,7 @@ export async function reportsView(el, { query: q = {} } = {}) {
   el.innerHTML = `${pageHead('التقارير', { back: '#/more' })}${tabs}<div id="rep"><div class="loading">جارٍ الحساب…</div></div>`;
   const box = el.querySelector('#rep');
   if (!halaqatAll.length) { box.innerHTML = empty('لا توجد حلقات ضمن صلاحياتك.'); return; }
-  const fn = { overview, halaqat: ranking, absence, progress, monthly, risk, compare, annual }[tab];
+  const fn = { overview, halaqat: ranking, absence, progress, monthly, risk, compare, trend, annual }[tab];
   await fn(box, { ...q, r: tab }, halaqatAll);
   bindPeriodForm(box, { ...q, r: tab });
   box.querySelectorAll('[data-print]').forEach((b) => (b.onclick = () => window.print()));
@@ -472,6 +474,31 @@ async function compare(box, q, halaqatAll) {
   bindExport(box, `مقارنة-الأشهر-${todayISO()}`, () => [
     ['الشهر', 'حفظ جديد (ثمن)', 'نسبة الحضور', 'الحصص', 'التسميعات', 'الاختبارات', 'الناجحون', 'تسجيل جديد', 'انقطاع', 'ختم'],
     ...rows.map((r) => [mLabel(r.m), r.newT, r.rate ?? '', r.sessions, r.recs, r.exams, r.passed, r.enrolled, r.left, r.graduated]),
+  ]);
+}
+
+// ---------------------------------------------------------------- منحنى تقدّم الحلقات
+async function trend(box, q) {
+  const n = q.n === '12' ? 12 : 6;
+  const d = await loadScope('');
+  const months = lastMonths(n);
+  const series = halaqaSeries(d.halaqat, d.students, d.recs, months);
+  const ranked = series.map((x) => ({ ...x, cur: x.vals[x.vals.length - 1], prev: x.vals[x.vals.length - 2], avg: Math.round((x.vals.reduce((a, b) => a + b, 0) / months.length) * 10) / 10 }))
+    .sort((a, b) => b.avg - a.avg);
+  box.innerHTML = `<form class="card filters no-print" id="tf"><label class="field"><span>المدة</span><select name="n">${options([{ v: '6', n: 'آخر 6 أشهر' }, { v: '12', n: 'آخر 12 شهرًا' }], String(n))}</select></label></form>
+    <div class="print-head only-print"><h2>${esc(d.settings.schoolName)} — منحنى تقدّم الحلقات</h2></div>
+    <section class="card"><h3 class="card-title">${icon('chart')} متوسط الحفظ الجديد لكل طالب (ثمن/شهر)</h3>
+      ${lineChart(months, series, hColor)}
+      <div class="legend">${series.map((x) => `<span>${hDot(x.h)} ${esc(x.h.name)}</span>`).join('')}</div>
+      <p class="muted small">الشهر الحالي محسوب حتى اليوم. يُحسب لكل حلقة: مجموع الأثمان الجديدة ÷ عدد طلابها النشطين.</p></section>
+    <div class="table-wrap"><table class="tbl"><thead><tr><th>الحلقة</th><th>المتوسط</th><th>الشهر الماضي</th><th>هذا الشهر</th></tr></thead>
+      <tbody>${ranked.map((r) => `<tr><td>${hDot(r.h)} ${esc(r.h.name)}</td><td><b>${r.avg}</b></td><td>${r.prev ?? '—'}</td><td>${r.cur}${delta(r.cur, r.prev)}</td></tr>`).join('')}</tbody></table></div>
+    ${exportBar('trend')}`;
+  const f = box.querySelector('#tf');
+  f.onchange = () => (location.hash = qs({ r: 'trend', ...Object.fromEntries(new FormData(f)) }));
+  bindExport(box, `منحنى-الحلقات-${todayISO()}`, () => [
+    ['الحلقة', ...months.map(monthName)],
+    ...series.map((x) => [x.h.name, ...x.vals]),
   ]);
 }
 
